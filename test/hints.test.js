@@ -32,9 +32,9 @@ test('the pantry with two: first the marshmallow, then a tower; the button only 
 });
 
 test('the Christmas table with two: one in the bowl, one on the handle; the scale; the window sill: hold for a friend', () => {
-  assert.equal(icons(game('table', 0, 3, 2, { friends: [{ char: 1, x: 4, y: 2 }] })), 'stand,stomp');
-  assert.equal(icons(game('table', 0, 3, 2)), 'stand', 'alone the goat jumps on the handle');
-  assert.equal(icons(game('table', 0, 22, 2, { friends: [{ char: 1, x: 23, y: 2 }], sw: [1, 0] })), 'lift,stand');
+  assert.equal(icons(game('table', 0, 3, 2, { friends: [{ char: 1, x: 4, y: 2 }] })), 'ladleBowl,ladleHandle');
+  assert.equal(icons(game('table', 0, 3, 2)), 'ladleBowl', 'alone the goat jumps on the handle');
+  assert.equal(icons(game('table', 0, 22, 2, { friends: [{ char: 1, x: 23, y: 2 }], sw: [1, 0] })), 'scaleLeft,scaleRight');
   assert.equal(icons(game('window', 0, 3, 2, { friends: [{ char: 1, x: 4, y: 2 }] })), 'hold');
   const w = LEVELS[at('window')].switches.map(() => 0);
   assert.equal(icons(game('window', 1, 20, 2, { friends: [{ char: 0, x: 5, y: 2 }], sw: w })), 'hold', 'across, with a friend still behind');

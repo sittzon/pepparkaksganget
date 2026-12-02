@@ -32,20 +32,20 @@ export function hintsFor(g) {
     case 'table': {
       const sw = s.sw || [], cat = L.catapult;
       if (!sw[0]) {
-        if (y > 10.8) return [{ x: L.switches[0].x, y: L.switches[0].y + 1.9, icon: 'press' }];
+        if (y > 10.8) return [{ x: L.switches[0].x, y: L.switches[0].y + 1.9, icon: 'cakeButton' }];
         // two places to be: in the ladle's bowl, and jumping on its handle (alone, the goat does the jumping)
         const alone = [...s.players.values()].filter((p) => p.char >= 0).length < 2;
         const inBowl = x > cat.bowl[0] && x < cat.bowl[1] && Math.abs(y - cat.bowl[2]) < 0.3;
-        return [{ x: (cat.bowl[0] + cat.bowl[1]) / 2, y: cat.bowl[2] + 2.2, icon: 'stand' }, ...(alone || inBowl ? [] : [{ x: 14.4, y: cat.handle[2] + 2.0, icon: 'stomp' }])];
+        return [{ x: (cat.bowl[0] + cat.bowl[1]) / 2, y: cat.bowl[2] + 2.2, icon: 'ladleBowl' }, ...(alone || inBowl ? [] : [{ x: 14.4, y: cat.handle[2] + 2.0, icon: 'ladleHandle' }])];
       }
-      if (x < 15.2) return [{ x: 18, y: 3.6, icon: 'go' }];
+      if (x < 15.2) return [{ x: 18, y: 3.6, icon: 'cane' }];
       if (!sw[1]) {
         if (y > 8) return [{ x: L.switches[1].x, y: L.switches[1].y + 1.9, icon: 'press' }];
         const sc = L.scale, tops = panTops(sc, g.lift ?? s.lift);
-        return [{ x: (sc.left[0] + sc.left[1]) / 2, y: tops.left + 2.2, icon: 'lift' }, { x: (sc.right[0] + sc.right[1]) / 2, y: tops.right + 2.2, icon: 'stand' }];
+        return [{ x: (sc.left[0] + sc.left[1]) / 2, y: tops.left + 2.2, icon: 'scaleLeft' }, { x: (sc.right[0] + sc.right[1]) / 2, y: tops.right + 2.2, icon: 'scaleRight' }];
       }
-      if (y < 8) return [{ x: L.switches[1].ladder.x, y: 6.4, icon: 'climb' }];
-      return goal();
+      if (y < 8) return [{ x: L.switches[1].ladder.x, y: 6.4, icon: 'licorice' }];
+      return goal('jar');
     }
     case 'window': {
       const sw = s.sw || [], held = (i) => !!sw[i], left = x < 12.2;

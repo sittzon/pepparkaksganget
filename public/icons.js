@@ -107,3 +107,27 @@ export const HINT_ICONS = {
   // the goal: everyone there
   home: (c) => svg(`<path d="M24 4 L27 13 L36 13 L29 19 L32 28 L24 22 L16 28 L19 19 L12 13 L21 13Z" fill="#F2C230" stroke="${I}" stroke-width="2" stroke-linejoin="round"/>${fig(12, 46, 13, c)}${fig(24, 46, 13)}${fig(36, 46, 13)}`),
 };
+
+// ---------- the Christmas table's own pictures: the real props, so the step explains itself ----------
+const ladle = `<rect x="22" y="31" width="8" height="13" rx="1.5" fill="#CFE6F0" stroke="${I}" stroke-width="1.8"/><path d="M14 35 L45 24" stroke="#9AA3A8" stroke-width="3.6" stroke-linecap="round"/><path d="M3 33 Q9 43 16 34Z" fill="#B9C2C8" stroke="${I}" stroke-width="1.8" stroke-linejoin="round"/>`;
+const stand = (x, y, w = 14) => `<path d="M${x} ${y} L${x} ${y + 10}" stroke="#C9C2B6" stroke-width="2"/><ellipse cx="${x}" cy="${y}" rx="${w / 2}" ry="2.5" fill="#E8EEF2" stroke="${I}" stroke-width="1.8"/>`;
+const arc = (d) => `<path d="${d}" stroke="#2F9E6A" stroke-width="2.6" stroke-dasharray="3 3" fill="none" stroke-linecap="round"/>`;
+const tip = (x, y, a) => `<path d="M${x} ${y} l${Math.cos(a + 2.5) * 6} ${Math.sin(a + 2.5) * 6} M${x} ${y} l${Math.cos(a - 2.5) * 6} ${Math.sin(a - 2.5) * 6}" stroke="#2F9E6A" stroke-width="2.6" stroke-linecap="round"/>`;
+Object.assign(HINT_ICONS, {
+  // stand in the ladle's bowl: you fly up onto the cake stand
+  ladleBowl: (c) => svg(`${stand(12, 7, 16)}${ladle}${fig(9, 34, 12, c)}${arc('M9 18 Q4 12 9 9')}${tip(9, 9, -1.2)}`),
+  // jump on the ladle's handle: your friend in the bowl flies up
+  ladleHandle: (c) => svg(`${ladle}${fig(9, 34, 12)}${up(16, 19, 12)}${fig(40, 14, 12, c)}${down(32, 4, 10)}`),
+  // the button up on the cake stand
+  cakeButton: (c) => svg(`${stand(24, 38, 34)}<ellipse cx="24" cy="36" rx="9" ry="3" fill="#E25C9A" stroke="${I}" stroke-width="1.8"/>${fig(24, 34, 18, c)}${down(41, 12, 10)}`),
+  // across the candy cane, over the gap between the tables
+  cane: (c) => svg(`<rect x="0" y="36" width="8" height="12" fill="#B8323C"/><rect x="40" y="36" width="8" height="12" fill="#B8323C"/><path d="M4 36 L44 36" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M4 36 L44 36" stroke="#C8323C" stroke-width="5" stroke-dasharray="3 4"/>${fig(14, 33, 17, c)}${right(27, 20, 14)}`),
+  // two on the scale's left pan lift the one on the right
+  scaleLeft: (c) => svg(`<path d="M8 40 L40 22" stroke="#9C9690" stroke-width="2.6" stroke-linecap="round"/><path d="M2 40 L16 40 M34 22 L46 22" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M2 40 L16 40 M34 22 L46 22" stroke="${I}" stroke-width="1.2"/>${fig(6, 39, 12, c)}${fig(13, 39, 12)}${fig(40, 21, 12)}${up(46, 16, 10)}`),
+  // ride the right pan up to the tins
+  scaleRight: (c) => svg(`<rect x="32" y="4" width="14" height="10" rx="2" fill="#C8323C" stroke="${I}" stroke-width="1.6"/><rect x="32" y="14" width="14" height="10" rx="2" fill="#2456A6" stroke="${I}" stroke-width="1.6"/><path d="M6 42 L30 30" stroke="#9C9690" stroke-width="2.6" stroke-linecap="round"/><path d="M2 42 L12 42 M22 30 L34 30" stroke="#fff" stroke-width="4" stroke-linecap="round"/>${fig(28, 29, 13, c)}${arc('M30 15 Q30 6 34 4')}${tip(34, 4, -0.3)}`),
+  // climb the licorice ladder to the tins
+  licorice: (c) => svg(`<path d="M15 46 L15 4 M31 46 L31 4" stroke="#2A1A14" stroke-width="3.2"/><path d="M15 12 L31 12 M15 22 L31 22 M15 32 L31 32 M15 42 L31 42" stroke="#C8323C" stroke-width="3"/>${fig(23, 34, 14, c)}${up(40, 30, 14)}`),
+  // the cookie jar on the tins
+  jar: (c) => svg(`<rect x="12" y="10" width="24" height="24" rx="6" fill="#DCEFF2" stroke="${I}" stroke-width="2"/><rect x="10" y="5" width="28" height="7" rx="3" fill="#C8323C" stroke="${I}" stroke-width="2"/><circle cx="20" cy="24" r="5" fill="#C97B3C"/><circle cx="29" cy="20" r="4" fill="#E6A866"/>${fig(10, 47, 11, c)}${fig(24, 47, 11)}${fig(38, 47, 11)}`),
+});
