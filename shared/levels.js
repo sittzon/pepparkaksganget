@@ -21,8 +21,11 @@
 //   clementine  rolls to and fro along the table and nudges whoever it meets: clementineAt()
 //   catapult  the ladle: whoever stands in its bowl is thrown up at v when a friend lands on the handle
 //   scale     the gravy-boat scale: its right pan rises `rise` for each friend on its left pan (two at most)
-//   switches  buttons anyone can press, each opening a bridge (a solid) or a ladder
-//   helpers   where the tomte and the goat stand, and the goat's spot by the ladle handle
+//   switches  buttons anyone can press, each opening a bridge (a solid) or a ladder; `hold`: only while someone
+//             stands on it (opening `opens[key]` while any switch with that key is held); `candle`: lit by touching
+//   pane      a solid (the inner window) that goes once every candle is lit
+//   helpers   where the tomte and the goat stand, the goat's spot by the ladle handle; alone, the switch the goat
+//             holds (`hold`) and the candle the tomte lights (`light`)
 export const W = 32, H = 18;
 
 const S = (x0, x1, y0, y1, kind, oneWay = false) => ({ x0, x1, y0, y1, kind, oneWay });
@@ -37,6 +40,9 @@ function arc(a, b, n, lift) {
   return out;
 }
 const row = (x0, x1, y, n) => Array.from({ length: n }, (_, i) => [+(x0 + (x1 - x0) * (n > 1 ? i / (n - 1) : 0.5)).toFixed(2), y]);
+
+// the Advent candlestick's seven candles: where each one's step is (x, the top of the step), rising to the middle
+const CANDLES = [3.5, 5, 6.5, 9.9, 6.5, 5, 3.5].map((y, i) => [+(22.6 + i * 1.15).toFixed(2), y]);
 
 export const LEVELS = [
   {
@@ -138,6 +144,43 @@ export const LEVELS = [
     hint: [{ until: 'sw', i: 0, x: 10.8, y: 4.8 }, { until: 'sw', i: 1, x: 22.5, y: 4.6 }, { until: 'goal', x: 30.7, y: 11.6 }],
   },
   {
+    // The window sill at dusk. A glowing walkway crosses the gap between the two sills only while someone stands on
+    // one of its two switches (one on each side: hold it for the others, then they hold it for you). The electric
+    // Advent candlestick is a staircase of seven candles, lit by touching them; the top one needs a friend's head.
+    // When all seven glow, the inner window swings open. A sleeping cat is a soft bounce. Alone, the goat holds the
+    // first switch and the tomte lights the top candle.
+    key: 'window', name: 'Fönsterbrädan', theme: 'window',
+    spawn: [[1, 2], [2, 2], [3, 2]],
+    solids: [
+      S(0, 12, 0, 2, 'sill'), S(18, W, 0, 2, 'sill'),
+      S(7, 8.2, 2, 3.6, 'santa'),
+      S(3.6, 6.4, 3.9, 4.2, 'leaf', true),
+      ...CANDLES.map(([x, y]) => S(x - 0.5, x + 0.5, y - 0.3, y, 'step', true)),
+    ],
+    bounce: [{ x0: 19.8, x1: 21.8, y: 2.9, v: 19, kind: 'cat' }],
+    water: null,
+    killY: -1,
+    sprinkles: [
+      ...row(4, 6, 4.8, 3), ...row(8.8, 10, 2.5, 2),
+      ...row(13, 17, 2.6, 4),
+      ...arc([19.6, 3.4], [22, 3.4], 3, 3.6),
+      ...CANDLES.filter((_, i) => i !== 3).map(([x, y]) => [x + 0.02, y + 1.9]),
+      [26.05, 11.6],
+    ],
+    flags: [{ x: 22.3, y: 2 }],
+    goal: { x0: 30.6, x1: W, y0: 2, y1: 6, kind: 'window', x: 31.3, y: 2 },
+    pane: S(30.2, 30.6, 2, 14, 'pane'),
+    pig: { x: 7.6, y: 2, z: -1.3, peek: 1 },
+    switches: [
+      { x: 10.6, y: 2, w: 1.2, hold: true, opens: 'walk' },
+      { x: 18.75, y: 2, w: 1.0, hold: true, opens: 'walk' },
+      ...CANDLES.map(([x, y]) => ({ candle: true, x, y: y + 0.8 })),
+    ],
+    opens: { walk: S(12, 18, 1.7, 2, 'lightwalk', true) },
+    helpers: { tomte: [9.2, 2, -1.4], goat: [0.9, 2, -1.2], hold: 0, light: 3 },
+    hint: [{ until: 'past', past: 18.2, x: 10.6, y: 3.9 }, { until: 'candles' }, { until: 'goal', x: 31.3, y: 5.2 }],
+  },
+  {
     key: 'tree', name: 'Julgranen', theme: 'tree',
     spawn: [[0.9, 1.5], [1.9, 1.5], [2.9, 1.5]],
     solids: [
@@ -200,3 +243,6 @@ export function clementineAt(c, t) { return c.x0 + (c.x1 - c.x0) * (0.5 - 0.5 * 
 // the scale's pans: their tops for a lift of 0..1 (1 = two friends on the left pan)
 export function panTops(sc, lift) { return { left: sc.y - sc.drop * 2 * lift, right: sc.y + sc.rise * 2 * lift }; }
 export const PAN_LEFT = 201, PAN_RIGHT = 202;   // (what a player standing on a pan reports as `on`)
+
+// every candle lit (the window sill: then the window opens)
+export const candlesLit = (L, sw) => !!L.switches && L.switches.every((w, i) => !w.candle || (sw && sw[i]));

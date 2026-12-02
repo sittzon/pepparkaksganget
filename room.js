@@ -13,7 +13,7 @@ import { randomBytes } from 'node:crypto';
 import { Reader, Writer } from './fieldkit/wire/codec.js';
 import { EventQueue, SnapshotSession, createNetStats } from './fieldkit/server/session.js';
 import { VERSION, MAX_PLAYERS, C, S, E, PHASE, POSE, FLAG, NO_STATE, NOBODY, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, PIG_BONUS, HATS, EYES, FACES, CHARS, readState, writeCommon } from './shared/protocol.js';
-import { LEVELS, pigHiddenAt, pigSpot, PIG_REACH, PAN_LEFT } from './shared/levels.js';
+import { LEVELS, pigHiddenAt, pigSpot, PIG_REACH, PAN_LEFT, candlesLit } from './shared/levels.js';
 import { BODY } from './shared/physics.js';
 
 const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
@@ -108,12 +108,32 @@ export class Room {
       if (!(this.flags & FLAG.STAR) && L.baubles.every((_, i) => this.flags & LIT[i])) { this.flags |= FLAG.STAR; this.events.push().u8(E.STAR); }
       if (this.flags & FLAG.STAR) this.bridge = Math.min(1, this.bridge + 1 / (BRIDGE_SECONDS * TICK_RATE));
     }
-    // buttons anyone can press: a bridge tips over, a ladder drops
+    // buttons anyone can press (a bridge tips over, a ladder drops), switches that only work while held, candles lit
+    // by touching them
+    const hasCandles = !!L.switches?.some((w) => w.candle), wasLit = candlesLit(L, this.sw);
     (L.switches || []).forEach((w, i) => {
-      if (this.sw[i]) return;
+      if (w.candle) {
+        if (this.sw[i]) return;
+        const by = active.find((p) => near(p, w.x, w.y, 1.1));
+        if (by) { this.sw[i] = 1; this.events.push().u8(E.LIT).u8(i); }
+        return;
+      }
       const by = active.find((p) => p.state.grounded && Math.abs(p.state.x - w.x) < w.w / 2 + 0.3 && Math.abs(p.state.y - w.y) < 0.35);
+      if (w.hold) {   // (alone, the goat stands on it)
+        const held = !!by || (cast.length < 2 && L.helpers?.hold === i);
+        if (held && !this.sw[i]) this.events.push().u8(E.PRESS).u8(by ? by.char : NOBODY);
+        this.sw[i] = held ? 1 : 0;
+        return;
+      }
+      if (this.sw[i]) return;
       if (by) { this.sw[i] = 1; this.events.push().u8(E.PRESS).u8(by.char); }
     });
+    // alone, the tomte lights the candle nobody could reach, once the others glow
+    if (hasCandles && cast.length < 2 && L.helpers?.light != null) {
+      const i = L.switches.findIndex((w, k) => w.candle && k - L.switches.findIndex((x) => x.candle) === L.helpers.light);
+      if (!this.sw[i] && L.switches.every((w, k) => !w.candle || k === i || this.sw[k])) { this.sw[i] = 1; this.events.push().u8(E.LIT).u8(i); }
+    }
+    if (hasCandles && !wasLit && candlesLit(L, this.sw)) { this.flags |= FLAG.STAR; this.events.push().u8(E.STAR); }   // the window opens
     // the ladle: a friend landing on the handle throws whoever stands in the bowl up (alone, the goat does it)
     if (L.catapult) {
       const c = L.catapult, on = (p, [x0, x1, y]) => p.state.grounded && p.state.x > x0 && p.state.x < x1 && Math.abs(p.state.y - y) < 0.12;

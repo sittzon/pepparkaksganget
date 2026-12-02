@@ -69,6 +69,10 @@ export class GingerAudio extends AudioCore {
     this._tone(c.out, c.when, 0.7, 300, 1400, 0.35, 'triangle');
     this._tone(c.out, c.when + 0.05, 0.6, 450, 1800, 0.15, 'sine');
   }
+  purr() {    // the cat, bounced on in its sleep
+    const c = this.flat(0.35); if (!c) return;
+    for (let i = 0; i < 6; i++) this._noise(c.out, c.when + i * 0.09, 0.08, { type: 'lowpass', freq: 220, gain: 0.6, buffer: this.brown });
+  }
   oink() {    // the pig is found: two snorts and a happy jingle
     const c = this.flat(0.5); if (!c) return;
     for (const w of [0, 0.22]) {

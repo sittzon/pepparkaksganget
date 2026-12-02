@@ -9,7 +9,7 @@
 //   carriers  {id, x, w, top, dx, dy}          friends' heads and the scale's pans: one-way tops that carry you
 //   nudge     {x, y, r}                        round things that roll into you and push you gently aside
 //   (a solid with soft: slow to run through)
-import { W, LEVELS, clementineAt, panTops, PAN_LEFT, PAN_RIGHT } from './levels.js';
+import { W, LEVELS, clementineAt, panTops, candlesLit, PAN_LEFT, PAN_RIGHT } from './levels.js';
 
 export const PHYS = { g: 34, jumpV: 14.5, speed: 6, accel: 70, airAccel: 40, coyote: 0.12, buffer: 0.14, lowJump: 2.2, maxFall: 24, climb: 5 };
 // the three bodies: Kanel round and small, Ingefära long, Nejlika pear-shaped
@@ -31,11 +31,14 @@ export function worldFor(level, state = {}) {
   if (L.bridge && state.bridge >= 1) solids.push({ x0: L.bridge.x0, x1: L.bridge.x1, y0: L.bridge.y - 0.3, y1: L.bridge.y, kind: 'light', oneWay: true });
   const ladder = (l) => ({ x0: l.x - 0.55, x1: l.x + 0.55, y0: l.y0 - 0.2, y1: l.y1 + 0.35 });
   const ladders = L.ladder && state.ladder ? [ladder(L.ladder)] : [];
+  const opened = new Set();
   (L.switches || []).forEach((w, i) => {
     if (!state.sw || !state.sw[i]) return;
     if (w.bridge) solids.push({ ...w.bridge });
     if (w.ladder) ladders.push(ladder(w.ladder));
+    if (w.opens && !opened.has(w.opens)) { opened.add(w.opens); solids.push({ ...L.opens[w.opens] }); }
   });
+  if (L.pane && !candlesLit(L, state.sw)) solids.push({ ...L.pane });
   const carriers = [];
   if (L.scale) {
     const sc = L.scale, now = panTops(sc, state.lift || 0), was = panTops(sc, state.liftPrev ?? state.lift ?? 0);

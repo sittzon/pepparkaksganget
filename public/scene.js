@@ -3,6 +3,7 @@
 // the gingerbread house). The colours are the sketches'.
 import { X } from './render.js';
 import { star, SPR } from './figures.js';
+import { drawTomte } from './npcs.js';
 import { LEVELS, W, H, clementineAt, panTops } from '/shared/levels.js';
 import { CHARS, FLAG } from '/shared/protocol.js';
 
@@ -14,6 +15,7 @@ export const LOOKS = {
   kitchen: { bg: '#FBEBD2', light: { dir: [-0.45, 0.85, 0.65], col: '#FFF1DC', sky: '#FFF6E8', ground: '#C9925A' } },
   pantry: { bg: '#E8D1AE', light: { dir: [0.4, 0.85, 0.6], col: '#FFEED6', sky: '#FFF1DE', ground: '#B9814C' } },
   table: { bg: '#F1E4CC', light: { dir: [0.35, 0.9, 0.6], col: '#FFF3DE', sky: '#FFF8EC', ground: '#B8323C' } },
+  window: { bg: '#2B3557', light: { dir: [-0.4, 0.75, 0.75], col: '#FFD9A6', sky: '#7B86B8', ground: '#8A5236' } },
   tree: { bg: '#24324F', light: { dir: [-0.3, 0.8, 0.75], col: '#FFE6B8', sky: '#8FA6D6', ground: '#6B3E2A' } },
 };
 
@@ -26,6 +28,7 @@ export function buildStatic(B, level) {
   if (th === 'kitchen') kitchen(B, L);
   else if (th === 'pantry') pantry(B, L);
   else if (th === 'table') table(B, L);
+  else if (th === 'window') windowSill(B, L);
   else tree(B, L);
   if (L.pig?.cover) cover(B, L.pig);
   for (const f of L.flags) { slab(B, 'cyl', f.x - 0.06, f.x + 0.06, f.y, f.y + 2.4, -0.6, 0.12, '#E3C08B', 0.2); B.add('cyl', new X().t(f.x, f.y + 0.05, -0.6).s(0.7, 0.1, 0.5), '#9C8A78', 0.2); }
@@ -249,6 +252,83 @@ function tableMoving(B, L, w) {
   for (const [x, y] of [[lx, tops.left], [rx, tops.right]]) B.add('cap', new X().t(x, (y + beamY) / 2, -0.2).s(0.07, Math.abs(beamY - y) + 0.2, 0.07), '#C9C2B6', 0.8, 0, 0);
 }
 
+// ---------- the window sill at dusk ----------
+function windowSill(B, L) {
+  // the wall, the big window with the snowy night outside, a curtain, a radiator under the gap
+  slab(B, 'cube', -2, W + 2, -6, H + 3, -4.6, 0.2, '#B89A78', 0, 0, 0);
+  slab(B, 'cube', 6, 30, 2.4, 17, -4.4, 0.1, '#2B3A66', 0.4, 0.35, 0);
+  for (let i = 0; i < 46; i++) B.add('sph', new X().t(6.5 + (i * 3.71) % 23, 2.8 + (i * 2.13) % 14, -4.3).s(0.07 + (i % 3) * 0.04), '#FFFFFF', 0, 0.9, 0);
+  B.add('sph', new X().t(26.5, 14.6, -4.3).s(1.6, 1.6, 0.1), '#FFF4C2', 0, 1, 0);
+  slab(B, 'cube', 6, 30, 2.4, 3.6, -4.3, 0.1, '#E8EEF6', 0.2, 0.3, 0);   // snow on the window ledge outside
+  for (const [x0, x1, y0, y1] of [[5.6, 6.2, 2, 17.4], [29.8, 30.4, 2, 17.4], [5.6, 30.4, 16.8, 17.4], [17.7, 18.3, 2, 17.4], [5.6, 30.4, 9.4, 9.9]]) slab(B, 'box', x0, x1, y0, y1, -4, 0.5, '#FFFFFF', 0.2);
+  for (let i = 0; i < 5; i++) B.add('cap', new X().t(3.2 + i * 0.6, 11, -3.4).s(0.7, 14, 0.5), i % 2 ? '#C8323C' : '#E25C5C', 0.1);   // the curtain
+  slab(B, 'box', 2, 32, 16.6, 18.4, -3.3, 0.8, '#C8323C', 0.1);
+  for (let i = 0; i < 7; i++) B.add('cyl', new X().t(13 + i * 0.7, -1.4, -1.6).s(0.4, 3.2, 0.4), '#F4F1EA', 0.6);
+  // the two sills
+  for (const sl of L.solids.filter((s) => s.kind === 'sill')) {
+    slab(B, 'box', sl.x0 - (sl.x0 ? 0.1 : 0.3), sl.x1 + 0.1, 1.55, 2, -1.4, 4.4, '#F4F1EA', 0.3);
+    slab(B, 'cube', sl.x0, sl.x1, -6, 1.6, -2.2, 3, '#A88866', 0.1, 0, 0);
+  }
+  // the poinsettia, its leaves wide enough to stand on
+  const lf = L.solids.find((s) => s.kind === 'leaf'), px = (lf.x0 + lf.x1) / 2;
+  B.add('cyl', new X().t(px, 2.7, -0.4).s(1.4, 1.4, 1.4), '#C8323C', 0.4);
+  B.add('cyl', new X().t(px, 3.0, -0.4).s(0.15, 1.6, 0.15), '#2F7D4F', 0.2);
+  for (let i = 0; i < 6; i++) { const a = (i - 2.5) * 0.28; B.add('sph', new X().t(px + Math.sin(a) * 1.2, lf.y1 - 0.12 + Math.abs(a) * 0.3, -0.4 + (i % 2) * 0.5).rz(-a * 1.4).s(1.2, 0.3, 0.9), i % 2 ? '#C8323C' : '#B82A34', 0.3); }
+  B.add('sph', new X().t(px, lf.y1 + 0.05, 0).s(0.35), '#F2C230', 0.5, 0.2);
+  // the Santa figurine (a big tomte, painted)
+  const sa = L.solids.find((s) => s.kind === 'santa');
+  drawTomte(B, new X().t((sa.x0 + sa.x1) / 2, 2, -0.2).s(1.6), { t: 0 });
+  // the Advent candlestick: a wooden triangle; its steps and candles
+  slab(B, 'box', 22, 30.1, 2, 2.6, -0.6, 1.2, '#6B3E2A', 0.4);
+  const steps = L.solids.filter((s) => s.kind === 'step');
+  for (const st of steps) {
+    const x = (st.x0 + st.x1) / 2;
+    slab(B, 'box', st.x0, st.x1, st.y0, st.y1, -0.5, 1.1, '#8A5236', 0.4);
+    B.add('cap', new X().t(x, (2.6 + st.y0) / 2, -0.75).s(0.18, st.y0 - 2.6 + 0.2, 0.18), '#6B3E2A', 0.4);
+    B.add('cyl', new X().t(x, st.y1 + 0.2, -0.75).s(0.3, 0.4, 0.3), '#FFFDF4', 0.4);
+  }
+}
+function windowMoving(B, L, w) {
+  const t = w.t;
+  // the switches: pads that glow while someone stands on them
+  L.switches.forEach((sw, i) => {
+    if (sw.candle) {   // the candles: a bulb, lit or not
+      const on = !!(w.sw && w.sw[i]), k = new X().t(sw.x, sw.y - 0.25, -0.75);
+      B.add('sph', k.s(0.36, 0.5, 0.36), on ? '#FFD27A' : '#D8D2C4', 0.6, on ? 0.9 : 0.05, 0.6);
+      if (on) B.add('sph', k.t(0, 0, -0.3).s(1.3 + Math.sin(t * 3 + i) * 0.08, 1.3 + Math.sin(t * 3 + i) * 0.08, 0.1), '#FFE58A', 0, 0.7, 0);
+      return;
+    }
+    const on = !!(w.sw && w.sw[i]);
+    B.add('cyl', new X().t(sw.x, sw.y + 0.05, 0).s(sw.w + 0.4, 0.1, 1.2), '#9C8A78', 0.3);
+    B.add('cyl', new X().t(sw.x, sw.y + (on ? 0.14 : 0.24), 0).s(sw.w, on ? 0.1 : 0.26, 0.95), '#FFD27A', 0.6, on ? 0.9 : 0.25 + Math.sin(t * 4) * 0.12);
+  });
+  // the walkway of candle light: glows while a switch is held, a faint dotted line otherwise
+  const wk = L.opens.walk, on = L.switches.some((sw, i) => sw.opens === 'walk' && w.sw && w.sw[i]);
+  const n = 12;
+  for (let i = 0; i < n; i++) {
+    const x = wk.x0 + (i + 0.5) * (wk.x1 - wk.x0) / n;
+    if (on) B.add('box', new X().t(x, wk.y1 - 0.15, 0).s((wk.x1 - wk.x0) / n + 0.02, 0.3, 1.2), i % 2 ? '#FFE58A' : '#FFF4C2', 0.5, 0.8 + Math.sin(t * 6 + i) * 0.1, 0);
+    else B.add('sph', new X().t(x, wk.y1 - 0.1, 0).s(0.14), '#FFE58A', 0, 0.5 + Math.sin(t * 3 + i) * 0.3, 0);
+  }
+  // the sleeping cat: curled up, breathing, a slow tail
+  const c = L.bounce.find((b) => b.kind === 'cat'), cx = (c.x0 + c.x1) / 2, br = 1 + Math.sin(t * 1.6) * 0.04;
+  const k = new X().t(cx, 2, -0.1);
+  B.add('sph', k.t(0, 0.45, 0).s(2.3, 0.95 * br, 1.4), '#9C9690', 0.2);
+  for (let i = 0; i < 4; i++) B.add('cap', k.t(-0.6 + i * 0.4, 0.5 + 0.38 * br, 0.1).rz(0.2).s(0.1, 0.4, 0.1), '#6E6A6A', 0.1, 0, 0);
+  const h = k.t(0.95, 0.55, 0.35);
+  B.add('sph', h.s(0.75, 0.62, 0.65), '#9C9690', 0.2);
+  for (const sd of [-1, 1]) B.add('cone', h.t(sd * 0.2, 0.32, 0).rz(-sd * 0.3).s(0.26, 0.3, 0.12), '#9C9690', 0.2);
+  for (const sd of [-1, 1]) B.add('cap', h.t(sd * 0.14, 0.04, 0.32).rz(Math.PI / 2 - sd * 0.15).s(0.03, 0.14, 0.02), '#3B2314', 0.1, 0, 0);
+  B.add('sph', h.t(0, -0.06, 0.33).s(0.07, 0.05, 0.03), '#E8A0B4', 0.3, 0, 0);
+  B.add('cap', k.t(-1.0, 0.25, 0.55).rz(1.3 + Math.sin(t * 0.8) * 0.15).s(0.2, 1.3, 0.2), '#9C9690', 0.2);
+  for (let i = 0; i < 3; i++) { const q = (t * 0.5 + i / 3) % 1; B.add('sph', new X().t(cx + 1.3 + q * 0.5, 3.1 + q * 1.1, 0.3).s(0.07 + q * 0.1), '#FFFFFF', 0.4, 0.4, 0.5); }
+  // the inner window: shut, then it opens
+  const pn = L.pane, open = w.paneOpen;
+  const pk = new X().t(pn.x1, pn.y0 + open * open * 9.5, 0);   // (it slides up, out of the way)
+  B.add('box', pk.t(-(pn.x1 - pn.x0) / 2, (pn.y1 - pn.y0) / 2, 0).s(pn.x1 - pn.x0, pn.y1 - pn.y0, 1.6), '#FFFFFF', 0.3);
+  B.add('cube', pk.t(-(pn.x1 - pn.x0) / 2, (pn.y1 - pn.y0) / 2, 0).s(pn.x1 - pn.x0 + 0.04, pn.y1 - pn.y0 - 1, 1.2), '#BFD7EA', 0.9, 0.2, 0);
+}
+
 function present(B, s, c, ribbon) {
   slab(B, 'box', s.x0, s.x1, s.y0, s.y1, -0.3, 2.6, c, 0.3);
   const cx = (s.x0 + s.x1) / 2;
@@ -292,7 +372,7 @@ export function buildDynamic(B, level, w) {
     const k = new X().t(g.x - 1.2 * w.lidOpen, g.y + 2.45 + lift, -0.4).rz(w.lidOpen * 0.6);
     B.add('box', k.s(2.9, 0.42, 2.4), '#C8323C', 0.4);
     B.add('box', k.t(0, 0.32, 0).s(0.7, 0.36, 0.7), '#C8323C', 0.4);
-  } else house(B, L.goal, w.bank, t, w.lidOpen);
+  } else if (L.goal.kind === 'house') house(B, L.goal, w.bank, t, w.lidOpen);
 
   // the coloured button and the spaghetti ladder
   if (L.button) {
@@ -314,6 +394,7 @@ export function buildDynamic(B, level, w) {
     for (let i = 0; i < 7; i++) B.add('sph', k.t(((i * 0.37) % 1 - 0.5) * c.s * 0.75, ((i * 0.61) % 1 - 0.5) * c.s * 0.75, c.s / 2).s(0.07, 0.07, 0.02), '#BFAE98', 0, 0, 0);
   }
   if (L.theme === 'table') tableMoving(B, L, w);
+  if (L.theme === 'window') windowMoving(B, L, w);
   // each tie's bauble, the star, the light bridge
   if (L.baubles) {
     L.baubles.forEach((b, i) => {

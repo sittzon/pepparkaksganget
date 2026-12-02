@@ -158,3 +158,32 @@ test('the Christmas table: the ladle and the scale are needed, and work', () => 
   run(p, wp, () => ({ dir: 1 }), 0.4); run(q, wp, () => ({ dir: 1 }), 0.4);
   assert.ok(p.x - 4.4 < (q.x - 1) * 0.7, 'slower in the pudding');
 });
+
+test('the window sill: the walkway, the candlestick and the window', () => {
+  const WIN = LEVELS.findIndex((l) => l.key === 'window'), L = LEVELS[WIN];
+  const off = L.switches.map(() => 0), walk = L.switches.map((w, i) => (i === 0 ? 1 : 0));
+  // the gap: only over the walkway
+  const g = newBody(0, 11.5, 2); run(g, worldFor(WIN, { sw: off }), (i) => ({ dir: 1, jump: i < 60, jumpPressed: i === 0 }), 1.6);
+  assert.ok(g.y < 0, 'falls without the walkway');
+  const g2 = newBody(0, 11.5, 2); run(g2, worldFor(WIN, { sw: walk }), () => ({ dir: 1 }), 1.6);
+  assert.equal(g2.y, 2);
+  // the candlestick: step by step to the third, but the top one only from a friend's head
+  const steps = L.solids.filter((s) => s.kind === 'step');
+  const w = worldFor(WIN, { sw: off });
+  for (let i = 0; i < 2; i++) {
+    const s = steps[i], b = newBody(1, (s.x0 + s.x1) / 2, s.y1); run(b, w, () => ({}), 0.05);
+    assert.ok(bestLanding(1, (s.x0 + s.x1) / 2, s.y1, w).y >= steps[i + 1].y1, `step ${i}`);
+  }
+  const s2 = steps[2], top = steps[3];
+  assert.notEqual(bestLanding(0, (s2.x0 + s2.x1) / 2, s2.y1, w).y, top.y1, 'not alone');
+  const wt = worldFor(WIN, { sw: off }); wt.carriers.push({ id: 7, x: (s2.x0 + s2.x1) / 2, w: BODY[0].w, top: s2.y1 + BODY[0].h, dx: 0, dy: 0 });
+  const f = newBody(2, (s2.x0 + s2.x1) / 2, s2.y1 + BODY[0].h); run(f, wt, () => ({}), 0.05);
+  run(f, wt, (i) => ({ jump: i < 70, jumpPressed: i === 0, dir: i > 30 && i < 58 ? 1 : 0 }), 1.5);
+  assert.equal(f.y, top.y1, 'from a friend');
+  // the window: closed until the candles are lit
+  const lit = L.switches.map((x) => (x.candle ? 1 : 0));
+  const c = newBody(0, 29.8, 2); run(c, worldFor(WIN, { sw: off }), () => ({ dir: 1 }), 1);
+  assert.ok(c.x < L.goal.x0, 'the window is shut');
+  const d = newBody(0, 29.8, 2); run(d, worldFor(WIN, { sw: lit }), () => ({ dir: 1 }), 1);
+  assert.ok(d.x > L.goal.x0, 'open');
+});

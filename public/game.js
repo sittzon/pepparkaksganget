@@ -128,6 +128,7 @@ export class Game {
     this.liftPrev = this.lift ?? s.lift; this.lift = approach(this.lift ?? s.lift, s.lift, dt * 8);
     if (this.ladleT >= 0) this.ladleT += dt;
     if (this.goatHopT >= 0) this.goatHopT += dt;
+    this.paneOpen = approach(this.paneOpen || 0, s.flags & FLAG.STAR ? 1 : 0, dt * 1.5);
     this.lid = approach(this.lid, s.flags & FLAG.OPEN || s.phase === PHASE.CLEAR ? 1 : 0, dt * 3);
     if (!me || me.char < 0 || !me.ready) { this.body = null; return; }
     // into the level: at the start, or (joining late) floating in to a friend in a bubble
@@ -157,7 +158,7 @@ export class Game {
       for (const e of ev) {
         if (e === 'jump') { this.audio.jump(b.char); try { navigator.vibrate?.(12); } catch { /* none */ } }
         else if (e === 'land') { this.audio.land(); this.puff(b.x, b.y, 4, '#FFF4E2'); }
-        else if (e === 'boing') this.audio.boing();
+        else if (e === 'boing') { this.audio.boing(); if (LEVELS[s.level].theme === 'window' && b.x > 19 && b.x < 22.5) this.audio.purr(); }
         else if (e === 'climb') this.audio.climb();
       }
       if (input.dir || input.jumpPressed) this.idleT = 0; else this.idleT += dt;
@@ -229,7 +230,7 @@ export class Game {
     else {
       const me = this.myPlayer(), myChar = me?.char ?? -1;
       const ownerNear = s.owner >= 0 && [...this.allMen()].some((m) => m.char === s.owner && L.button && Math.hypot(m.x - L.button.x, m.y - L.button.y) < 3);
-      buildDynamic(B, level, { t: this.t, taken: s.taken.map((x, i) => x || this.grabbed.has(i)), flags: s.flags, bridge: s.bridge, cubeX: this.cubeX, owner: s.owner, ownerNear, bank: s.bank, lidOpen: this.lid, flagsUp: this.flagsUp, ladderDrop: this.ladderDrop, levelT: this.levelT || 0, ladleT: this.ladleT ?? -1, sw: s.sw, drops: this.drops || [], lift: this.lift ?? s.lift });
+      buildDynamic(B, level, { t: this.t, taken: s.taken.map((x, i) => x || this.grabbed.has(i)), flags: s.flags, bridge: s.bridge, cubeX: this.cubeX, owner: s.owner, ownerNear, bank: s.bank, lidOpen: this.lid, flagsUp: this.flagsUp, ladderDrop: this.ladderDrop, levelT: this.levelT || 0, ladleT: this.ladleT ?? -1, sw: s.sw, drops: this.drops || [], lift: this.lift ?? s.lift, paneOpen: this.paneOpen || 0 });
       const clearT = s.phase === PHASE.CLEAR ? this.t - this.clearAt : s.phase === PHASE.FINALE ? this.t : -1;
       if (s.phase === PHASE.FINALE) {   // home: everyone in front of the gingerbread house, cheering
         const cast = [...s.players.values()].filter((p) => p.char >= 0);
@@ -310,7 +311,17 @@ export class Game {
   // the stove's household (the kitchen: the tomte and the goat stayed home) and the hiding pig
   drawHome(B, L) {
     const s = this.S, t = this.t, lt = this.levelT || 0;
-    if (L.helpers) {   // the tomte and the goat came looking for their pig; with a friend missing, they help
+    if (L.helpers && L.theme === 'window') {   // alone: the goat holds the first switch, the tomte waits up top
+      const hp = L.helpers, cast = [...s.players.values()].filter((p) => p.char >= 0).length;
+      if (cast < 2) {
+        const sw = L.switches[hp.hold], top = L.switches.filter((w) => w.candle)[hp.light];
+        drawGoat(B, new X().t(sw.x, sw.y, 0.1), { t, facing: 1, nod: 0.4 });
+        drawTomte(B, new X().t(top.x + 0.25, top.y - 0.8, -0.3), { t, wave: s.sw[L.switches.indexOf(top)] ? 0 : 1 });
+      } else {
+        drawGoat(B, new X().t(hp.goat[0], hp.goat[1], hp.goat[2]), { t, facing: 1, nod: 0.5 });
+        drawTomte(B, new X().t(hp.tomte[0], hp.tomte[1], hp.tomte[2]), { t, wave: 1 });
+      }
+    } else if (L.helpers) {   // the tomte and the goat came looking for their pig; with a friend missing, they help
       const hp = L.helpers, cast = [...s.players.values()].filter((p) => p.char >= 0).length;
       const tops = L.scale ? panTops(L.scale, this.lift ?? s.lift) : null, lx = L.scale ? L.scale.left[0] + 0.5 : 0;
       const nearLadle = this.body && this.body.x < (L.switches?.[0]?.bridge?.x1 ?? 0);
@@ -359,6 +370,13 @@ export class Game {
       if (h.until === 'bridge' && s.bridge >= 1) continue;
       if (h.until === 'bauble') { const i = L.baubles.findIndex((x) => x.char === myChar); if (i < 0 || s.flags & (FLAG.LIT0 << i)) continue; at = [L.baubles[i].x, L.baubles[i].y + 1.4]; break; }
       if (h.until === 'sw' && s.sw && s.sw[h.i]) continue;
+      if (h.until === 'past' && this.body && this.body.x > h.past) continue;
+      if (h.until === 'candles') {   // the nearest candle still dark
+        let best = null, bd = Infinity;
+        L.switches.forEach((w, i) => { if (!w.candle || s.sw[i]) return; const d = this.body ? Math.hypot(w.x - this.body.x, w.y - this.body.y) : 0; if (d < bd) { bd = d; best = w; } });
+        if (!best) continue;
+        at = [best.x, best.y + 1.1]; break;
+      }
       if (h.until === 'goal' && this.myPlayer()?.atGoal) { at = null; break; }
       at = [h.x, h.y]; break;
     }

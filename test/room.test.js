@@ -181,3 +181,38 @@ test('the Christmas table with fewer: the goat weighs the scale and works the la
   const n = a.c.sent.length; ticks(room, 2 * TICK_RATE);
   assert.ok(a.c.sent.slice(n).some((m) => m[0] === S.EVENTS), 'the goat jumps on the handle');
 });
+
+test('the window sill: the walkway switches work only while held, candles light, the window opens', () => {
+  const WIN = LEVELS.findIndex((l) => l.key === 'window'), L = LEVELS[WIN];
+  const room = new Room();
+  const [a, b] = start(room, [0, 1]);
+  room.startLevel(WIN); ticks(room, 1);
+  const [s0, s1] = L.switches;
+  at(a, room.round, s0.x, s0.y); ticks(room, 1);
+  assert.equal(room.sw[0], 1, 'held');
+  at(a, room.round, 3, 2); ticks(room, 1);
+  assert.equal(room.sw[0], 0, 'let go');
+  at(b, room.round, s1.x, s1.y); ticks(room, 1);
+  assert.equal(room.sw[1], 1);
+  // the candles, one by one: the window opens after the last
+  L.switches.forEach((w, i) => {
+    if (!w.candle) return;
+    assert.ok(!(room.flags & FLAG.STAR), 'not open yet');
+    at(a, room.round, w.x, w.y - 0.8); ticks(room, 1);
+    assert.equal(room.sw[i], 1);
+  });
+  assert.ok(room.flags & FLAG.STAR, 'the window opens');
+});
+
+test('the window sill alone: the goat holds the first switch, the tomte lights the top candle', () => {
+  const WIN = LEVELS.findIndex((l) => l.key === 'window'), L = LEVELS[WIN];
+  const room = new Room();
+  const [a] = start(room, [2]);
+  room.startLevel(WIN); ticks(room, 1);
+  assert.equal(room.sw[0], 1);
+  const first = L.switches.findIndex((w) => w.candle), top = first + L.helpers.light;
+  L.switches.forEach((w, i) => { if (w.candle && i !== top) { at(a, room.round, w.x, w.y - 0.8); ticks(room, 1); } });
+  ticks(room, 1);
+  assert.equal(room.sw[top], 1);
+  assert.ok(room.flags & FLAG.STAR);
+});

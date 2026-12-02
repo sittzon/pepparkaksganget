@@ -23,6 +23,11 @@ house. Nobody can lose, and nobody finishes until all three are there.
   licorice ladder. The rice pudding is slow to wade through (the almond is in it), and a clementine rolls about. The
   tomte and the goat have come looking for their pig: with a friend missing, the goat works the ladle and weighs the
   scale (alone, the tomte helps too).
+- **Fönsterbrädan**: the window sill at dusk. A walkway of candle light crosses the gap between the sills only while
+  someone stands on one of its two switches (hold it for the others, then they hold it for you). The Advent
+  candlestick is a staircase of seven candles, lit by touching them; the top one needs a friend's head. When all seven
+  glow, the inner window opens. A sleeping cat is a soft, purring bounce. Alone, the goat holds the switch and the tomte
+  lights the top candle.
 - **Julgranen**: present stairs, branches, a bouncy pink bauble; each player lights the bauble with their own tie's
   pattern, the star lights and grows a light bridge to the gingerbread house, which is decorated with every sprinkle
   collected.
