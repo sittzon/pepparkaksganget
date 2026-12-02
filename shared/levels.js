@@ -13,7 +13,6 @@
 //   cube      the sugar cube: {x, y, s (size), min, max}; pushed along its shelf, a step at the end
 //   baubles   one per tie: {char, x, y}; all lit -> the star -> the light bridge
 //   bridge    {x0, x1, y}: solid once it has grown
-//   hint      where the pointing arrow goes, in order: the first whose condition isn't met yet
 //   pig       where the gingerbread pig hides: {x, y, z (how far back), peek (-1 | 1: which side he peeks out of),
 //             path: the way he runs there at the start, at: seconds into the level he sets off; found by touching him}
 //   home      the stove where the tomte and the goat stayed: {x, y, z}
@@ -73,7 +72,6 @@ export const LEVELS = [
     goal: { x0: 27.6, x1: W, y0: 2, y1: 6, kind: 'jar', x: 30.2, y: 2 },
     home: { x: 2.2, y: 8.6, z: -1.2 },
     pig: { x: 9.3, y: 8.45, z: -0.9, peek: 1, cover: 'pot', at: 4, path: [[5.2, 8.6, -1.2], [6.3, 8.6, -1.1], [7.9, 8.45, -1.0], [9.3, 8.45, -0.9]] },
-    hint: [{ until: 'goal', x: 30.2, y: 5.4 }],
   },
   {
     key: 'pantry', name: 'Skafferiet', theme: 'pantry',
@@ -101,7 +99,6 @@ export const LEVELS = [
     button: { x: 22.6, y: 11.2, w: 1.4, owner: 'rotate' },
     ladder: { x: 14.7, y0: 7.2, y1: 11.2 },
     cube: { x: 18, y: 11.2, s: 1.3, min: 16.2, max: 24.95 },
-    hint: [{ until: 'ladder', x: 22.6, y: 13.2 }, { until: 'goal', x: 30.2, y: 17.4 }],
   },
   {
     // The Christmas table, at lunch. The ladle on a glass throws whoever stands in its bowl up onto the cake stand
@@ -143,7 +140,6 @@ export const LEVELS = [
       { x: 28.3, y: 8.2, w: 1.0, ladder: { x: 28.2, y0: 2, y1: 8.2 } },
     ],
     helpers: { tomte: [29.4, 2, -0.8], goat: [31, 2, -0.9], catapult: [14.3, 2, -0.2] },
-    hint: [{ until: 'sw', i: 0, x: 10.8, y: 4.8 }, { until: 'sw', i: 1, x: 22.5, y: 4.6 }, { until: 'goal', x: 30.7, y: 11.6 }],
   },
   {
     // The window sill at dusk. A glowing walkway crosses the gap between the two sills only while someone stands on
@@ -180,7 +176,6 @@ export const LEVELS = [
     ],
     opens: { walk: S(12, 18, 1.7, 2, 'lightwalk', true) },
     helpers: { tomte: [9.2, 2, -1.4], goat: [0.9, 2, -1.2], hold: 0, light: 3 },
-    hint: [{ until: 'past', past: 18.2, x: 10.6, y: 3.9 }, { until: 'candles' }, { until: 'goal', x: 31.3, y: 5.2 }],
   },
   {
     key: 'tree', name: 'Julgranen', theme: 'tree',
@@ -210,7 +205,6 @@ export const LEVELS = [
     baubles: [{ char: 0, x: 13.8, y: 8.3 }, { char: 1, x: 11, y: 13.3 }, { char: 2, x: 21.8, y: 15.7 }],
     star: { x: 20.2, y: 16.9 },
     bridge: { x0: 22.5, x1: 28.5, y: 9.8 },
-    hint: [{ until: 'bauble' }, { until: 'bridge', x: 20.2, y: 17.4 }, { until: 'goal', x: 30.3, y: 13.8 }],
   },
   {
     // Christmas Eve, at the gingerbread house: dark and bare. Each friend carries the gumdrop in his tie's colour on
@@ -245,7 +239,6 @@ export const LEVELS = [
       cane: { x: 5.5, y: 2, len: 3, target: 13.3 },
     },
     helpers: { tomte: [12.6, 2, -1.2], goat: [19, 2, -1.3] },
-    hint: [{ until: 'gum' }, { until: 'window' }, { until: 'cane' }, { until: 'goal', x: 16, y: 6.2 }],
   },
 ];
 

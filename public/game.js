@@ -8,6 +8,7 @@
 import { Batch, X, project } from './render.js';
 import { drawMan, headTop, BUILDS } from './figures.js';
 import { drawTomte, drawGoat, drawPig } from './npcs.js';
+import { hintsFor } from './hints.js';
 import { buildStatic, buildDynamic, LOOKS } from './scene.js';
 import { LEVELS, W, H, pigAt, pigHiddenAt, pigSpot, panTops, HOUSE } from '/shared/levels.js';
 import { newBody, stepBody, worldFor, BODY } from '/shared/physics.js';
@@ -253,7 +254,8 @@ export class Game {
         for (const m of men) this.drawOne(B, m, dt, clearT, hands.get(m.id));
         this.drawHome(B, L);
       }
-      if (s.phase === PHASE.PLAY && myChar >= 0) this.hint(B, L, myChar);
+      this.hintList = [];
+      if (s.phase === PHASE.PLAY && myChar >= 0) this.hint(B);
       if (clearT >= 0) this.confetti(B, clearT);
     }
     // little particles
@@ -384,36 +386,15 @@ export class Game {
     } else drawPig(B, new X().t(at.x, at.y, at.z), { t, walk: t * 12, speed: at.walking ? 1 : 0, facing: at.waiting ? 1 : at.facing });
   }
 
-  // the pointing arrow: over the next thing to do
-  hint(B, L, myChar) {
-    const s = this.S;
-    let at = null;
-    for (const h of L.hint) {
-      if (h.until === 'ladder' && s.flags & FLAG.LADDER) continue;
-      if (h.until === 'bridge' && s.bridge >= 1) continue;
-      if (h.until === 'bauble') { const i = L.baubles.findIndex((x) => x.char === myChar); if (i < 0 || s.flags & (FLAG.LIT0 << i)) continue; at = [L.baubles[i].x, L.baubles[i].y + 1.4]; break; }
-      if (h.until === 'sw' && s.sw && s.sw[h.i]) continue;
-      if (h.until === 'past' && this.body && this.body.x > h.past) continue;
-      if (h.until === 'gum') {   // my gumdrop: where it lies, or (on my head) where it goes
-        const i = L.house.gums.findIndex((g) => g.tie === myChar), st = s.sw[HOUSE.GUM + i];
-        if (i < 0 || st === HOUSE.PLACED) continue;
-        const g = L.house.gums[i]; at = st === HOUSE.CARRIED ? [g.spot[0], g.spot[1] + 2.2] : [g.home[0], g.home[1] + 1.6]; break;
-      }
-      if (h.until === 'window') { const i = L.house.windows.findIndex((w) => w.tie === myChar); if (i < 0 || s.sw[HOUSE.WIN + i]) continue; at = [L.house.windows[i].x, L.house.windows[i].y + 1.6]; break; }
-      if (h.until === 'cane') { if (s.sw[HOUSE.CANE_DONE]) continue; at = [s.sw[HOUSE.CANE_X] / 8, 3.4]; break; }
-      if (h.until === 'candles') {   // the nearest candle still dark
-        let best = null, bd = Infinity;
-        L.switches.forEach((w, i) => { if (!w.candle || s.sw[i]) return; const d = this.body ? Math.hypot(w.x - this.body.x, w.y - this.body.y) : 0; if (d < bd) { bd = d; best = w; } });
-        if (!best) continue;
-        at = [best.x, best.y + 1.1]; break;
-      }
-      if (h.until === 'goal' && this.myPlayer()?.atGoal) { at = null; break; }
-      at = [h.x, h.y]; break;
-    }
-    if (!at) return;
-    const k = new X().t(at[0], at[1] + Math.abs(Math.sin(this.t * 3)) * 0.35, 0.6);
-    B.add('cone', k.rz(Math.PI).s(0.7, 0.8, 0.5), CHARS[myChar].tie, 0.4, 0.25);
-    B.add('cap', k.t(0, 0.6, 0).s(0.3, 0.7, 0.3), CHARS[myChar].tie, 0.4, 0.25);
+  // the arrows: over what to do next (hints.js); their pictures are bubbles the page puts over them
+  hint(B) {
+    this.hintList = hintsFor(this);
+    const col = CHARS[this.myChar()]?.tie || '#9A5622';
+    this.hintList.forEach((h, i) => {
+      const k = new X().t(h.x, h.y + Math.abs(Math.sin(this.t * 3 + i)) * 0.35, 0.6);
+      B.add('cone', k.rz(Math.PI).s(0.8, 0.9, 0.55), col, 0.4, 0.3);
+      B.add('cap', k.t(0, 0.65, 0).s(0.34, 0.8, 0.34), col, 0.4, 0.3);
+    });
   }
 
   confetti(B, ct) {
@@ -448,6 +429,14 @@ export class Game {
       }
       drawMan(B, new X().t(LOBBY_X[c], 2.35, 0.4), c, preview ? this.localOutfit : outfit, pose);
     }
+  }
+
+  // where each hint's bubble goes (CSS pixels in the canvas), over its arrow
+  hintsOn(fn) {
+    const s = this.S;
+    if (!s || !this.r.vp || s.phase !== PHASE.PLAY) return;
+    const w = this.r.canvas.clientWidth, h = this.r.canvas.clientHeight;
+    (this.hintList || []).forEach((hh, i) => { const p = project(this.r.vp, [hh.x + (hh.bx || 0), hh.y + 1.6 + (hh.by || 0), 0.6], w, h); if (p) fn(hh, p, i); });
   }
 
   // name pills over each man (CSS pixels in the canvas)

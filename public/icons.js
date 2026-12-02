@@ -62,3 +62,48 @@ export const LEVEL_ICONS = [
   svg(`<rect x="10" y="22" width="28" height="20" fill="#B8692D" stroke="${I}" stroke-width="2.5"/><path d="M6 24 L24 8 L42 24" fill="#9A5622" stroke="${I}" stroke-width="2.5" stroke-linejoin="round"/><path d="M8 23 Q11 26 14 23 Q17 26 20 23 Q23 26 26 23 Q29 26 32 23 Q35 26 38 23" stroke="#fff" stroke-width="2.5" fill="none"/><rect x="20" y="30" width="8" height="12" rx="4" fill="#5A2410" stroke="${I}" stroke-width="2"/><rect x="12" y="27" width="6" height="6" fill="#FFD27A" stroke="#fff" stroke-width="1.5"/><rect x="30" y="27" width="6" height="6" fill="#FFD27A" stroke="#fff" stroke-width="1.5"/>`),
 ];
 export const SMALL_STAR = svg(star(24, 25, 20, '#F2C230'));
+
+// ---------- hint pictures: what to do at the arrow, drawn with little gingerbread men ----------
+const CK = '#D08A4A';
+// a gingerbread man standing at (x, y = his feet), s = his height; hi: in the player's tie colour
+function fig(x, y, s = 16, c = CK) {
+  const k = s / 16;
+  return `<g stroke="${I}" stroke-width="${1.6}" stroke-linejoin="round" fill="${c}">`
+    + `<path d="M${x - 5 * k} ${y - 9 * k} L${x - 8 * k} ${y - 6 * k} M${x + 5 * k} ${y - 9 * k} L${x + 8 * k} ${y - 6 * k}" stroke-width="${3.2 * k}" stroke-linecap="round" fill="none" stroke="${c}"/>`
+    + `<rect x="${x - 4.5 * k}" y="${y - 11 * k}" width="${9 * k}" height="${8 * k}" rx="${3 * k}"/>`
+    + `<path d="M${x - 2.5 * k} ${y - 3.5 * k} L${x - 3 * k} ${y} M${x + 2.5 * k} ${y - 3.5 * k} L${x + 3 * k} ${y}" stroke-width="${3.4 * k}" stroke-linecap="round" fill="none" stroke="${c}"/>`
+    + `<circle cx="${x}" cy="${y - 13.5 * k}" r="${4 * k}"/></g>`;
+}
+const up = (x, y, l = 9) => `<path d="M${x} ${y} L${x} ${y - l} M${x - 4} ${y - l + 4} L${x} ${y - l} L${x + 4} ${y - l + 4}" stroke="#2F9E6A" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+const down = (x, y, l = 8) => `<path d="M${x} ${y} L${x} ${y + l} M${x - 4} ${y + l - 4} L${x} ${y + l} L${x + 4} ${y + l - 4}" stroke="#2F9E6A" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+const right = (x, y, l = 10) => `<path d="M${x} ${y} L${x + l} ${y} M${x + l - 4} ${y - 4} L${x + l} ${y} L${x + l - 4} ${y + 4}" stroke="#2F9E6A" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+export const HINT_ICONS = {
+  // jump on the marshmallow
+  bounce: (c) => svg(`<rect x="10" y="36" width="28" height="8" rx="4" fill="#FFB3C7" stroke="${I}" stroke-width="2"/>${fig(24, 30, 15, c)}${up(38, 30, 14)}`),
+  // one on a friend's head: a tower
+  tower: (c) => svg(`${fig(20, 46, 15)}${fig(20, 29, 15, c)}${up(36, 26, 14)}`),
+  // step on the button
+  press: (c, b = '#E25C9A') => svg(`<ellipse cx="24" cy="42" rx="13" ry="4" fill="${b}" stroke="${I}" stroke-width="2"/>${fig(24, 38, 16, c)}${down(39, 14)}`),
+  // climb the ladder
+  climb: (c) => svg(`<path d="M15 46 L15 4 M31 46 L31 4 M15 12 L31 12 M15 22 L31 22 M15 32 L31 32 M15 42 L31 42" stroke="#C99A3C" stroke-width="3" fill="none"/>${fig(23, 34, 14, c)}${up(40, 30, 14)}`),
+  // push the sugar cube
+  push: (c) => svg(`<rect x="24" y="24" width="18" height="18" rx="3" fill="#fff" stroke="${I}" stroke-width="2"/>${fig(14, 42, 16, c)}${right(26, 14, 12)}`),
+  // stand here (in the ladle, on the scale, on a switch)
+  stand: (c) => svg(`<ellipse cx="24" cy="43" rx="13" ry="3.5" fill="#FFD27A" stroke="${I}" stroke-width="2"/>${fig(24, 40, 16, c)}${down(40, 6, 10)}`),
+  // jump down on the ladle's handle: the friend in the bowl flies up
+  stomp: (c) => svg(`<path d="M4 38 L44 26" stroke="#9AA3A8" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="36" r="3" fill="#CFE6F0" stroke="${I}" stroke-width="1.5"/>${fig(38, 22, 13, c)}${down(38, 2, 6)}${fig(9, 22, 13)}${up(17, 20, 12)}`),
+  // two on the left pan lift the one on the right
+  lift: (c) => svg(`<path d="M6 38 L20 38 M28 22 L42 22 M13 38 L35 22" stroke="#9C9690" stroke-width="3" stroke-linecap="round"/>${fig(10, 37, 12, c)}${fig(17, 37, 12)}${fig(36, 21, 12)}${up(45, 20, 10)}`),
+  // hold the switch so the friends can cross
+  hold: (c) => svg(`<ellipse cx="12" cy="43" rx="9" ry="3.5" fill="#FFD27A" stroke="${I}" stroke-width="2"/>${fig(12, 40, 15, c)}<path d="M22 38 L46 38" stroke="#FFD27A" stroke-width="4" stroke-dasharray="3 3"/>${fig(37, 36, 12)}${right(26, 18, 12)}`),
+  // touch it to light it
+  touch: (c) => svg(`<circle cx="31" cy="15" r="8" fill="#FFD27A" stroke="${I}" stroke-width="2"/><path d="M31 3 L31 0 M41 6 L44 3 M43 15 L47 15" stroke="#F2C230" stroke-width="2.5" stroke-linecap="round"/>${fig(17, 44, 17, c)}<path d="M21 31 L27 21" stroke="${CK}" stroke-width="3.4" stroke-linecap="round"/>`),
+  // carry it on your head
+  carry: (c, g = '#E85D2A') => svg(`<path d="M15 20 Q15 9 24 9 Q33 9 33 20Z" fill="${g}" stroke="${I}" stroke-width="2"/>${fig(24, 44, 20, c)}${right(34, 32, 10)}`),
+  // two carry the candy cane together
+  together: (c) => svg(`<path d="M6 26 L42 26" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M6 26 L42 26" stroke="#C8323C" stroke-width="5" stroke-dasharray="3 4" stroke-linecap="round"/>${fig(9, 44, 15, c)}${fig(39, 44, 15)}${right(18, 12, 12)}`),
+  // walk across
+  go: (c) => svg(`${fig(14, 42, 17, c)}${right(24, 26, 16)}`),
+  // the goal: everyone there
+  home: (c) => svg(`<path d="M24 4 L27 13 L36 13 L29 19 L32 28 L24 22 L16 28 L19 19 L12 13 L21 13Z" fill="#F2C230" stroke="${I}" stroke-width="2" stroke-linejoin="round"/>${fig(12, 46, 13, c)}${fig(24, 46, 13)}${fig(36, 46, 13)}`),
+};

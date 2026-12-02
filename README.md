@@ -40,6 +40,10 @@ house. Nobody can lose, and nobody finishes until all three are there.
   candy cane to the door together (it only moves while one holds each end) where it becomes a lamp post. Then the
   house lights up, the door opens, and all six are home: the three friends, the tomte, the goat and the pig. Alone,
   the tomte holds the cane's other end.
+- **Hints**: arrows in your tie colour, each with a picture bubble of what to do there (bounce, stack on a friend,
+  press the button in your colour, climb, push, stand in the ladle / jump on its handle, stand on the scale, hold
+  the switch for a friend, touch the candle, carry your gumdrop, carry the cane together). They follow where you are
+  and what is left, so two friends get the two halves of a teamwork step.
 - **Playing with fewer**: a button or bauble whose tie isn't playing works for anyone / is lit already, and one player
   alone finds the ladder down. Someone joining mid-level floats in to a friend in a bubble.
 

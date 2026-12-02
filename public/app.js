@@ -8,7 +8,7 @@ import { Renderer, project } from './render.js';
 import { Game, LOBBY_X } from './game.js';
 import { RoomNet } from './net.js';
 import { GingerAudio } from './audio.js';
-import { HAT_ICONS, EYE_ICONS, FACE_ICONS, TAB_ICONS, DIE, TICK, LEFT, RIGHT, JUMP, AGAIN, BACK, JAR, BIG_STAR, LEVEL_ICONS, SMALL_STAR, tieBadge } from './icons.js';
+import { HAT_ICONS, EYE_ICONS, FACE_ICONS, TAB_ICONS, DIE, TICK, LEFT, RIGHT, JUMP, AGAIN, BACK, JAR, BIG_STAR, LEVEL_ICONS, SMALL_STAR, HINT_ICONS, tieBadge } from './icons.js';
 import { PHASE, CHARS, HATS, EYES, FACES, COUNT_SECONDS, TICK_RATE, stateMessage, grabMessage, pickMessage, outfitMessage, readyMessage, againMessage, progressMessage, chooseMessage, canStart } from '/shared/protocol.js';
 import { LEVELS } from '/shared/levels.js';
 
@@ -244,6 +244,20 @@ function placeTags() {
   });
   for (const [id, el] of tagEls) if (!seen.has(id)) { el.remove(); tagEls.delete(id); }
 }
+// the hint pictures, over the arrows
+const hintEls = [];
+function placeHints() {
+  const seen = new Set(), mine = S?.players.get(me)?.char ?? -1, col = CHARS[mine]?.tie;
+  game.hintsOn((h, p, i) => {
+    seen.add(i);
+    let el = hintEls[i];
+    if (!el) { el = hintEls[i] = document.createElement('div'); el.className = 'hb'; $('hints').appendChild(el); }
+    const key = `${h.icon}:${h.arg || ''}:${col}`;
+    if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = (HINT_ICONS[h.icon] || HINT_ICONS.home)(col, h.arg); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
+    el.style.left = `${p[0]}px`; el.style.top = `${p[1]}px`; el.hidden = false;
+  });
+  hintEls.forEach((el, i) => { if (el && !seen.has(i)) el.hidden = true; });
+}
 // the pick cards sit under the three men in the lobby
 function placePicks(w, h) {
   if (body.classList.contains('portrait') || !renderer.vp) { for (const b of picks.children) b.style.left = ''; return; }
@@ -298,7 +312,7 @@ function frame(now) {
   }
   renderer.draw(v, canvas.width, canvas.height);
   const cw = canvas.clientWidth, ch = canvas.clientHeight;
-  placeTags(); placePicks(cw, ch);
+  placeTags(); placeHints(); placePicks(cw, ch);
   if (body.classList.contains('play') !== onSnap.playWas) { onSnap.playWas = body.classList.contains('play'); layout(); }
 }
 requestAnimationFrame(frame);

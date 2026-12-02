@@ -479,8 +479,15 @@ export function buildDynamic(B, level, w) {
   if (L.ladder) {
     const l = L.ladder, down = !!(w.flags & FLAG.LADDER), drop = w.ladderDrop ?? (down ? 1 : 0);
     const len = (l.y1 - l.y0) * drop + 0.4 * (1 - drop), y1 = l.y1 + 0.3, y0 = y1 - len;
-    for (const s of [-1, 1]) B.add('cap', new X().t(l.x + s * 0.5, (y0 + y1) / 2, 0.15).s(0.16, len, 0.16), '#F0C46A', 0.3);
-    for (let y = y1 - 0.5; y > y0 + 0.1; y -= 0.65) B.add('cap', new X().t(l.x, y, 0.15).rz(Math.PI / 2).s(0.12, 1.0, 0.12), '#F0C46A', 0.3);
+    if (drop < 0.15) {   // rolled up on the shelf's edge, tied with a ribbon in the button's colour: plain to see
+      const k = new X().t(l.x, l.y1 + 0.55, 0.2);
+      for (let i = -1; i <= 1; i++) B.add('torus', k.t(i * 0.3, 0, 0).ry(Math.PI / 2).s(1.1, 1.1, 1.1), '#F0C46A', 0.3);
+      B.add('cyl', k.rz(Math.PI / 2).s(0.95, 1.1, 0.95), '#F0C46A', 0.3, 0, 0);
+      B.add('cyl', k.rz(Math.PI / 2).s(1.05, 0.18, 1.05), w.owner >= 0 ? CHARS[w.owner].tie : '#E25C9A', 0.5, 0.1, 0.6);
+    } else {
+      for (const s of [-1, 1]) B.add('cap', new X().t(l.x + s * 0.5, (y0 + y1) / 2, 0.15).s(0.16, len, 0.16), '#F0C46A', 0.3);
+      for (let y = y1 - 0.5; y > y0 + 0.1; y -= 0.65) B.add('cap', new X().t(l.x, y, 0.15).rz(Math.PI / 2).s(0.12, 1.0, 0.12), '#F0C46A', 0.3);
+    }
   }
   if (L.cube) {
     const c = L.cube, k = new X().t(w.cubeX, c.y + c.s / 2, 0);
