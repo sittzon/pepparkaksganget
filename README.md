@@ -12,6 +12,9 @@ house. Nobody can lose, and nobody finishes until all three are there.
   the next level. After 45 seconds a small pink arrow shows where he is. Friends standing still side by side hold hands.
 - **Lobby**: tap a gingerbread man (one each; taken ones go grey with a tick), dress him in the wardrobe (hat, glasses,
   face thing; the die picks a fun mix; saved on the device), press *Klar!*. When everyone is ready: 3, 2, 1.
+- **The level map**: six stops along a path in the lobby, a picture for each level. A level opens once someone in
+  the room has finished the one before it (each device remembers its own finished levels, and they're pooled), and
+  finished ones carry a star. Anyone taps a stop (or presses 1-6) and everyone starts there.
 - **Köksbänken**: run, jump, collect sprinkles; sprinkle arcs show where to jump; a candy-cane bridge over the sink;
   falling in turns you into a soap bubble that floats you to the nearest friend.
 - **Skafferiet**: a marshmallow trampoline, a gingerbread tower (jump on a friend's head and he carries you), a

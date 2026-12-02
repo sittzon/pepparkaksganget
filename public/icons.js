@@ -51,3 +51,14 @@ export function tieBadge(char) {
     : star(24, 25, 9, '#7A3E10');
   return svg(`<circle cx="24" cy="24" r="19" fill="${c}" stroke="${I}" stroke-width="3"/>${pat}`);
 }
+
+// the level map's stops: a picture for each level
+export const LEVEL_ICONS = [
+  svg(`<rect x="7" y="9" width="34" height="32" rx="6" fill="#6E6A6A" stroke="${I}" stroke-width="2.5"/><rect x="12" y="19" width="24" height="16" rx="3" fill="#F6A04A" stroke="${I}" stroke-width="2"/><circle cx="14" cy="14" r="2.2" fill="${I}"/><circle cx="21" cy="14" r="2.2" fill="${I}"/><circle cx="28" cy="14" r="2.2" fill="${I}"/>`),
+  svg(`<rect x="15" y="10" width="18" height="24" rx="5" fill="#E8A0B4" stroke="${I}" stroke-width="2.5"/><rect x="13" y="7" width="22" height="6" rx="3" fill="#C8323C" stroke="${I}" stroke-width="2.5"/><rect x="5" y="34" width="38" height="6" rx="2" fill="#D99A5B" stroke="${I}" stroke-width="2.5"/><path d="M12 40 L16 46 M36 40 L32 46" stroke="${I}" stroke-width="2.5"/>`),
+  svg(`<rect x="4" y="32" width="40" height="10" rx="3" fill="#B8323C" stroke="${I}" stroke-width="2.5"/><path d="M9 32 Q12 22 22 22 Q32 22 35 32Z" fill="#fff" stroke="${I}" stroke-width="2.5"/><path d="M30 24 L42 10" stroke="#9AA3A8" stroke-width="4" stroke-linecap="round"/><rect x="21" y="8" width="5" height="12" rx="1" fill="#FFFDF4" stroke="${I}" stroke-width="2"/><path d="M23.5 3 Q26 6 23.5 8 Q21 6 23.5 3Z" fill="#FFC24A"/>`),
+  svg(`<path d="M6 40 L24 12 L42 40Z" fill="#8A5236" stroke="${I}" stroke-width="2.5" stroke-linejoin="round"/>${[[10, 36], [15, 29], [20, 22], [24, 14], [28, 22], [33, 29], [38, 36]].map(([x, y]) => `<circle cx="${x}" cy="${y - 4}" r="3.2" fill="#FFD27A" stroke="${I}" stroke-width="1.5"/>`).join('')}`),
+  svg(`<path d="M24 6 L39 38 L9 38Z" fill="#2F7D4F" stroke="${I}" stroke-width="2.5" stroke-linejoin="round"/><rect x="20" y="38" width="8" height="6" fill="#6B3E2A" stroke="${I}" stroke-width="2"/>${star(24, 8, 6, '#F2C230')}<circle cx="18" cy="28" r="2.5" fill="#E25C9A"/><circle cx="29" cy="31" r="2.5" fill="#E85D2A"/><circle cx="25" cy="21" r="2.5" fill="#2456A6"/>`),
+  svg(`<rect x="10" y="22" width="28" height="20" fill="#B8692D" stroke="${I}" stroke-width="2.5"/><path d="M6 24 L24 8 L42 24" fill="#9A5622" stroke="${I}" stroke-width="2.5" stroke-linejoin="round"/><path d="M8 23 Q11 26 14 23 Q17 26 20 23 Q23 26 26 23 Q29 26 32 23 Q35 26 38 23" stroke="#fff" stroke-width="2.5" fill="none"/><rect x="20" y="30" width="8" height="12" rx="4" fill="#5A2410" stroke="${I}" stroke-width="2"/><rect x="12" y="27" width="6" height="6" fill="#FFD27A" stroke="#fff" stroke-width="1.5"/><rect x="30" y="27" width="6" height="6" fill="#FFD27A" stroke="#fff" stroke-width="1.5"/>`),
+];
+export const SMALL_STAR = svg(star(24, 25, 20, '#F2C230'));

@@ -12,7 +12,7 @@
 import { randomBytes } from 'node:crypto';
 import { Reader, Writer } from './fieldkit/wire/codec.js';
 import { EventQueue, SnapshotSession, createNetStats } from './fieldkit/server/session.js';
-import { VERSION, MAX_PLAYERS, C, S, E, PHASE, POSE, FLAG, NO_STATE, NOBODY, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, PIG_BONUS, HATS, EYES, FACES, CHARS, readState, writeCommon } from './shared/protocol.js';
+import { VERSION, MAX_PLAYERS, C, S, E, PHASE, POSE, FLAG, NO_STATE, NOBODY, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, PIG_BONUS, canStart, HATS, EYES, FACES, CHARS, readState, writeCommon } from './shared/protocol.js';
 import { W, LEVELS, pigHiddenAt, pigSpot, PIG_REACH, PAN_LEFT, candlesLit, HOUSE, houseDone } from './shared/levels.js';
 import { BODY } from './shared/physics.js';
 
@@ -32,16 +32,18 @@ export class Room {
     this.events = new EventQueue(256); this.stats = createNetStats(); this.common = new Writer(512);
     this.phase = PHASE.LOBBY; this.phaseAt = 0; this.level = 0; this.round = 0; this.bank = 0;
     this.taken = []; this.flags = 0; this.bridge = 0; this.cubeX = 0; this.owner = -1; this.pantryPlays = 0;
-    this.sw = []; this.lift = 0; this.bowlT = 0; this.goatHop = 0;
+    this.sw = []; this.lift = 0; this.bowlT = 0; this.goatHop = 0; this.startAt = 0;
   }
 
   // ---------- phases and levels ----------
   setPhase(ph) { this.phase = ph; this.phaseAt = this.tick; }
   seconds() { return (this.tick - this.phaseAt) / TICK_RATE; }
-  startLevel(i) {
+  // the levels anyone in the room has finished (each device remembers its own)
+  doneMask() { let m = 0; for (const p of this.players.values()) m |= p.done || 0; return m; }
+  startLevel(i, fresh = false) {
     const L = LEVELS[i];
     this.level = i; this.round = (this.round % 255) + 1;
-    if (i === 0) this.bank = 0;
+    if (fresh || i === 0) this.bank = 0;
     this.taken = L.sprinkles.map(() => false);
     this.flags = 0; this.bridge = 0; this.cubeX = L.cube ? L.cube.x : 0;
     this.sw = L.house ? houseStart(L.house) : (L.switches || []).map(() => 0); this.lift = 0; this.bowlT = 0;
@@ -60,7 +62,7 @@ export class Room {
   // ---------- players ----------
   cast() { return [...this.players.values()].filter((p) => p.char >= 0); }
   add(conn) {
-    const p = { id: this.nextId++, conn, grace: false, token: randomBytes(8).toString('hex'), char: -1, outfit: { hat: 0, eyes: 0, face: 0 }, ready: false, atGoal: false, state: { ...NO_STATE }, events: new EventQueue(32) };
+    const p = { id: this.nextId++, conn, grace: false, token: randomBytes(8).toString('hex'), char: -1, outfit: { hat: 0, eyes: 0, face: 0 }, ready: false, done: 0, atGoal: false, state: { ...NO_STATE }, events: new EventQueue(32) };
     p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats });
     this.players.set(p.id, p);
     if (this.nextId > 250) this.nextId = 1;   // (ids are a byte on the wire, 0 is nobody)
@@ -209,10 +211,11 @@ export class Room {
     if (!this.players.size) { if (this.phase !== PHASE.LOBBY) this.toLobby(); this.events.reset(); return; }
     const cast = this.cast(), online = [...this.players.values()].filter((p) => p.conn);
     if (this.phase === PHASE.LOBBY) {
+      if (!canStart(this.startAt, this.doneMask())) this.startAt = 0;   // (whoever had finished the level before it left)
       if (cast.length && online.every((p) => p.char >= 0 && p.ready)) this.setPhase(PHASE.COUNT);
     } else if (this.phase === PHASE.COUNT) {
       if (!cast.length || !online.every((p) => p.char >= 0 && p.ready)) this.setPhase(PHASE.LOBBY);
-      else if (this.seconds() >= COUNT_SECONDS) this.startLevel(0);
+      else if (this.seconds() >= COUNT_SECONDS) this.startLevel(canStart(this.startAt, this.doneMask()) ? this.startAt : 0, true);
     } else if (this.phase === PHASE.PLAY) {
       if (!cast.length) this.toLobby(); else this.play();
     } else if (this.phase === PHASE.CLEAR) {
@@ -244,6 +247,8 @@ export class Room {
         this.events.push().u8(E.GRAB).u8(i).u8(p.char);
       }
     } else if (type === C.AGAIN) { if (this.phase === PHASE.FINALE) this.toLobby(); }
+    else if (type === C.PROGRESS) p.done = r.u8();
+    else if (type === C.CHOOSE) { const n = r.u8(); if (this.phase === PHASE.LOBBY && n < LEVELS.length && canStart(n, this.doneMask())) this.startAt = n; }
     else if (type === C.ACK) p.session.ack(r.u32());
     else if (type === C.PING) conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
   }

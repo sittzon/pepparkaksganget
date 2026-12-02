@@ -90,6 +90,21 @@ body.wait #unready{display:inline-flex}
 #count{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font:800 32cqh/1 "Baloo 2",Nunito,sans-serif;color:#fff;-webkit-text-stroke:6px var(--ink);text-shadow:0 10px 0 var(--ink);pointer-events:none}
 body.count #count{display:flex}
 
+/* the level map: six stops along a path; finished ones have a star; the chosen one is ringed */
+#map{position:absolute;left:12cqw;right:12cqw;top:22cqh;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+#map .path{position:absolute;left:5%;right:5%;top:50%;border-top:5px dashed rgba(59,35,20,.55)}
+#map .stop{position:relative;width:max(56px,9.5cqw);height:max(56px,9.5cqw);border-radius:50%;background:#FFF4E2;pointer-events:auto;padding:0}
+#map .stop svg{width:78%;height:78%}
+#map .stop[aria-pressed=true]{box-shadow:0 0 0 5px #fff,0 0 0 8px var(--ink),0 4px 0 8px var(--ink);animation:bob 1s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-6px)}}
+#map .stop.locked{filter:grayscale(1) brightness(.75);opacity:.55;cursor:default}
+#map .stop .done{position:absolute;right:-8px;top:-10px;width:44%;height:44%;display:none}
+#map .stop .done svg{width:100%;height:100%}
+#map .stop.finished .done{display:block}
+body.dress #map,body.count #map,body:not(.lobby) #map{display:none}
+body.wait #map{top:16cqh}
+body.play.lobby #map{display:none}
+
 /* level clear, the finale */
 #cleared{display:none;position:absolute;left:0;right:0;top:10cqh;justify-content:center;gap:2cqw;pointer-events:none}
 body.cleared #cleared{display:flex}
@@ -131,6 +146,11 @@ body.portrait #done{font-size:28px}
 body.portrait #net{position:fixed;bottom:calc(var(--sb) + 8px);font-size:13px;color:var(--cream)}
 body.portrait #title p{display:none}
 body.portrait.dress #net,body.portrait.wait #net{display:none}
+body.portrait #map{position:fixed;left:calc(var(--sl) + 10px);right:calc(var(--sr) + 10px);top:calc(var(--below) + 150px);bottom:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;justify-items:center}
+body.portrait #map .path{display:none}
+body.portrait #map .stop{width:84px;height:84px}
+body.portrait.dress #map,body.portrait.count #map{display:none}
+body.portrait.wait #map{top:calc(var(--below) + 30px)}
 #msg{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:var(--cream);border:3px solid var(--ink);border-radius:20px;padding:16px 24px;font-size:20px;display:none;text-align:center;max-width:90vw}
 #msg.on{display:block}
 </style>
@@ -151,6 +171,7 @@ body.portrait.dress #net,body.portrait.wait #net{display:none}
         <div class="items"></div>
         <div class="row"><button id="back" aria-label="Byt gubbe"></button><button id="dice" aria-label="Slumpa"></button><button id="done">Klar!</button></div>
       </div>
+      <div id="map" role="group" aria-label="Var börjar vi?"><div class="path"></div></div>
       <div id="waiting"></div>
       <button id="unready" aria-label="Tillbaka till garderoben"></button>
       <div id="count"></div>

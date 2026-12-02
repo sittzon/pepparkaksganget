@@ -8,12 +8,16 @@ import { Renderer, project } from './render.js';
 import { Game, LOBBY_X } from './game.js';
 import { RoomNet } from './net.js';
 import { GingerAudio } from './audio.js';
-import { HAT_ICONS, EYE_ICONS, FACE_ICONS, TAB_ICONS, DIE, TICK, LEFT, RIGHT, JUMP, AGAIN, BACK, JAR, BIG_STAR, tieBadge } from './icons.js';
-import { PHASE, CHARS, HATS, EYES, FACES, COUNT_SECONDS, TICK_RATE, stateMessage, grabMessage, pickMessage, outfitMessage, readyMessage, againMessage } from '/shared/protocol.js';
+import { HAT_ICONS, EYE_ICONS, FACE_ICONS, TAB_ICONS, DIE, TICK, LEFT, RIGHT, JUMP, AGAIN, BACK, JAR, BIG_STAR, LEVEL_ICONS, SMALL_STAR, tieBadge } from './icons.js';
+import { PHASE, CHARS, HATS, EYES, FACES, COUNT_SECONDS, TICK_RATE, stateMessage, grabMessage, pickMessage, outfitMessage, readyMessage, againMessage, progressMessage, chooseMessage, canStart } from '/shared/protocol.js';
+import { LEVELS } from '/shared/levels.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
-const OUTFIT_KEY = 'pepparkaksganget.outfit';
+const OUTFIT_KEY = 'pepparkaksganget.outfit', DONE_KEY = 'pepparkaksganget.done';
+// the levels finished on this device (a bit each), for the level map
+let done = 0;
+try { done = Number(localStorage.getItem(DONE_KEY)) & 255; } catch { /* no storage */ }
 
 // ---------- PWA ----------
 registerWorker({ onUpdate: () => location.reload() });
@@ -65,11 +69,16 @@ addEventListener('keydown', unlockAudio, { capture: true });
 let S = null, me = 0;
 const net = new RoomNet({
   status: (state) => { if (state === 'open') hideMsg(); else if (state === 'reconnecting') showMsg('Ansluter igen…'); },
-  welcome: (w) => { me = w.id; hideMsg(); if (myOutfit) net.send(outfitMessage(myOutfit)); },
+  welcome: (w) => { me = w.id; hideMsg(); if (myOutfit) net.send(outfitMessage(myOutfit)); net.send(progressMessage(done)); },
   snapshot: (r) => { const s = net.readSnap(r); const was = S; S = s; game.snapshot(s); onSnap(was, s); },
   event: (kind, e) => {
     game.event(kind, e);
     if (kind === 'joined' && e.id !== me) audio.joined();
+    if (kind === 'clear') {   // a level done: remembered here, and the room told (it opens the next one on the map)
+      done |= 1 << e.level;
+      try { localStorage.setItem(DONE_KEY, String(done)); } catch { /* no storage */ }
+      net.send(progressMessage(done));
+    }
   },
   kicked: (why) => {
     if (why === 'old') reloadForUpdate({ key: 'pepparkaksganget.reload' });
@@ -137,9 +146,11 @@ function renderWardrobe() {
 }
 renderWardrobe();
 
-// keys for the lobby on a computer: arrows and Enter
+// keys for the lobby on a computer: arrows and Enter, 1-6 for the map
 addEventListener('keydown', (e) => {
   if (!S || !body.classList.contains('lobby')) return;
+  const digit = /^Digit([1-9])$/.exec(e.code);   // 1-6: where on the map to start
+  if (digit && S.phase === PHASE.LOBBY && canStart(Number(digit[1]) - 1, S.done) && Number(digit[1]) <= LEVELS.length) { audio.tap(); net.send(chooseMessage(Number(digit[1]) - 1)); return; }
   const p = S.players.get(me);
   if (!p || p.char < 0) {
     if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { pickFocus = (pickFocus + (e.code === 'ArrowLeft' ? 2 : 1)) % 3; picks.querySelector(`.pick[data-c="${pickFocus}"]`)?.focus(); }
@@ -152,6 +163,28 @@ addEventListener('keydown', (e) => {
     else if (e.code === 'Escape' || e.code === 'Backspace') net.send(pickMessage(-1));
   } else if (e.code === 'Escape' || e.code === 'Backspace') net.send(readyMessage(false));
 });
+
+// ---------- the level map ----------
+const map = $('map');
+map.insertAdjacentHTML('beforeend', LEVELS.map((L, i) => `<button class="stop" data-l="${i}" aria-label="${L.name}" title="${L.name}">${LEVEL_ICONS[i] || ''}<span class="done">${SMALL_STAR}</span></button>`).join(''));
+map.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-l]');
+  if (!b || !S) return;
+  const n = Number(b.dataset.l);
+  if (!canStart(n, S.done)) return;
+  audio.tap(); net.send(chooseMessage(n));
+});
+function renderMap(s) {
+  const key = `${s.startAt}:${s.done}`;
+  if (key === renderMap.key) return;
+  renderMap.key = key;
+  for (const b of map.querySelectorAll('.stop')) {
+    const n = Number(b.dataset.l);
+    b.classList.toggle('finished', !!(s.done & (1 << n)));
+    b.classList.toggle('locked', !canStart(n, s.done));
+    b.setAttribute('aria-pressed', String(n === s.startAt));
+  }
+}
 
 // ---------- what the page shows, from the room's state ----------
 let lastCount = -1, lastBank = 0, keysTimer = 0;
@@ -167,6 +200,7 @@ function onSnap(was, s) {
   body.classList.toggle('cleared', s.phase === PHASE.CLEAR);
   body.classList.toggle('finale', s.phase === PHASE.FINALE);
   document.documentElement.style.setProperty('--tie', mine >= 0 ? CHARS[mine].tie : '#9A5622');
+  renderMap(s);
   // the three cards
   for (const b of picks.querySelectorAll('.pick')) {
     const c = Number(b.dataset.c), by = [...s.players.values()].find((q) => q.char === c);

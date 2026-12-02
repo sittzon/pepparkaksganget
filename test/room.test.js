@@ -268,3 +268,18 @@ test('the gingerbread house alone: the tomte holds the cane, the others are done
   for (let i = 0; i < 200 && !room.sw[HOUSE.CANE_DONE]; i++) { at(a, room.round, x, 2); room.update(); x = Math.min(x + 0.25, room.sw[HOUSE.CANE_X] / 8 + H.cane.len / 2 + 0.6); }
   assert.equal(room.sw[HOUSE.CANE_DONE], 1);
 });
+
+test('the level map: a level opens once someone here finished the one before; the count starts there', async () => {
+  const { progressMessage, chooseMessage } = await import('../shared/protocol.js');
+  const room = new Room();
+  const a = join(room), b = join(room);
+  a.c.msg(chooseMessage(3)); assert.equal(room.startAt, 0, 'locked');
+  a.c.msg(progressMessage(0b011)); b.c.msg(progressMessage(0b100));
+  assert.equal(room.doneMask(), 0b111);
+  a.c.msg(chooseMessage(4)); assert.equal(room.startAt, 0, 'level 3 not finished by anyone');
+  b.c.msg(chooseMessage(3)); assert.equal(room.startAt, 3);
+  room.bank = 9;
+  for (const p of [a, b]) { p.c.msg(pickMessage(p === a ? 0 : 1)); p.c.msg(readyMessage(true)); }
+  ticks(room, COUNT_SECONDS * TICK_RATE + 2);
+  assert.equal(room.phase, PHASE.PLAY); assert.equal(room.level, 3); assert.equal(room.bank, 0, 'a fresh jar');
+});
