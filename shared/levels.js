@@ -1,0 +1,114 @@
+// The three levels, as data both the server (room.js: buttons, the ladder, the cube, baubles, the goal) and every
+// device (physics, drawing) read. The world is always 32 x 18 units (16:9) and a whole level fits on the screen.
+// Units: about one gingerbread man high. y is up, x to the right; the players walk along z = 0.
+//
+//   solids    boxes: {x0, x1, y0, y1, kind}; oneWay: only the top, jumped through from below
+//   bounce    one-way tops that throw you up: {x0, x1, y, v (the speed up), kind}
+//   water     falling in turns you into a soap bubble (so does falling off the bottom)
+//   sprinkles [x, y] in the shared jar
+//   flags     checkpoints: you come back here after a bubble
+//   goal      everyone who plays must be inside it (the cookie jar, the gingerbread house)
+//   button    {x, y, w}: only the owner's tie can press it (owner -1: anyone); it drops the ladder
+//   ladder    {x, y0, y1}: hold jump to climb, once it's down
+//   cube      the sugar cube: {x, y, s (size), min, max}; pushed along its shelf, a step at the end
+//   baubles   one per tie: {char, x, y}; all lit -> the star -> the light bridge
+//   bridge    {x0, x1, y}: solid once it has grown
+//   hint      where the pointing arrow goes, in order: the first whose condition isn't met yet
+export const W = 32, H = 18;
+
+const S = (x0, x1, y0, y1, kind, oneWay = false) => ({ x0, x1, y0, y1, kind, oneWay });
+
+// sprinkles along an arc from a to b, peaking `lift` above the higher end
+function arc(a, b, n, lift) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n, x = a[0] + (b[0] - a[0]) * t;
+    out.push([+x.toFixed(2), +(a[1] + (b[1] - a[1]) * t + Math.sin(t * Math.PI) * lift).toFixed(2)]);
+  }
+  return out;
+}
+const row = (x0, x1, y, n) => Array.from({ length: n }, (_, i) => [+(x0 + (x1 - x0) * (n > 1 ? i / (n - 1) : 0.5)).toFixed(2), y]);
+
+export const LEVELS = [
+  {
+    key: 'kitchen', name: 'Köksbänken', theme: 'kitchen',
+    spawn: [[1.4, 2.6], [2.6, 2.6], [3.8, 2.6]],
+    solids: [
+      S(0, 21, 0, 2, 'counter'), S(25, W, 0, 2, 'counter'),
+      S(0.3, 5.6, 2, 2.35, 'tray'),
+      S(9, 14, 3.25, 3.6, 'board', true),
+      S(15.5, 19, 2, 5.6, 'flour'),
+      S(22.1, 23.9, 1.6, 2, 'bridge'),
+    ],
+    bounce: [],
+    water: { x0: 21, x1: 25, y: 1.2 },
+    killY: -1,
+    sprinkles: [
+      ...row(6.2, 8.6, 2.5, 4),
+      ...arc([8.6, 2.6], [10.2, 3.9], 3, 1.2), ...row(10.8, 13.2, 4.0, 3),
+      ...arc([13.6, 4.0], [15.8, 6.0], 3, 1.0), ...row(16.4, 18.2, 6.0, 3),
+      ...arc([19.4, 5.6], [20.6, 2.4], 2, 0.6),
+      ...arc([21.0, 2.4], [25.0, 2.4], 4, 1.8),
+      ...row(26.6, 27.8, 2.5, 2),
+    ],
+    flags: [{ x: 26.2, y: 2 }],
+    goal: { x0: 27.6, x1: W, y0: 2, y1: 6, kind: 'jar', x: 30.2, y: 2 },
+    hint: [{ until: 'goal', x: 30.2, y: 5.4 }],
+  },
+  {
+    key: 'pantry', name: 'Skafferiet', theme: 'pantry',
+    spawn: [[1.2, 2], [2.4, 2], [3.6, 2]],
+    solids: [
+      S(0, W, 0, 2, 'floor'),
+      S(7, 19, 6.85, 7.2, 'shelf', true),
+      S(14, 25.6, 10.85, 11.2, 'shelf', true),
+      S(25.6, W, 14.25, 14.6, 'shelf', true),
+    ],
+    bounce: [{ x0: 5, x1: 7.4, y: 2.6, v: 21, kind: 'marshmallow' }],
+    water: null,
+    killY: -1,
+    sprinkles: [
+      ...arc([4.4, 3.2], [7.8, 9.4], 4, 0.8),
+      ...row(8.4, 12.6, 7.6, 4),
+      ...arc([15.6, 8.2], [17.6, 11.8], 3, 0.6),
+      ...row(19, 23.6, 11.6, 4),
+      ...row(26.8, 28.4, 15.0, 2),
+      ...row(10, 13, 2.5, 3),
+    ],
+    flags: [{ x: 9.2, y: 7.2 }, { x: 15, y: 11.2 }],
+    goal: { x0: 27.6, x1: W, y0: 14.6, y1: 18, kind: 'jar', x: 30.2, y: 14.6 },
+    button: { x: 22.6, y: 11.2, w: 1.4, owner: 'rotate' },
+    ladder: { x: 14.7, y0: 7.2, y1: 11.2 },
+    cube: { x: 18, y: 11.2, s: 1.3, min: 16.2, max: 24.95 },
+    hint: [{ until: 'ladder', x: 22.6, y: 13.2 }, { until: 'goal', x: 30.2, y: 17.4 }],
+  },
+  {
+    key: 'tree', name: 'Julgranen', theme: 'tree',
+    spawn: [[0.9, 1.5], [1.9, 1.5], [2.9, 1.5]],
+    solids: [
+      S(0, W, 0, 1.5, 'floor'),
+      S(3.2, 6, 1.5, 3.5, 'present'),
+      S(6, 8.6, 1.5, 5.5, 'present'),
+      S(9.2, 15.2, 7.1, 7.4, 'branch', true),
+      S(16, 22.5, 9.5, 9.8, 'branch', true),
+      S(9.6, 16.4, 12.1, 12.4, 'branch', true),
+      S(17, 23.4, 14.5, 14.8, 'branch', true),
+      S(28.5, W, 1.5, 9.8, 'cabinet'),
+    ],
+    bounce: [{ x0: 24.6, x1: 26.2, y: 2.7, v: 23, kind: 'bauble' }],
+    water: null,
+    killY: -1,
+    sprinkles: [
+      ...row(4, 5.4, 4.1, 2), ...row(6.6, 8, 6.1, 2),
+      ...row(11, 14, 8.0, 3), ...row(17.4, 21, 10.4, 3),
+      ...row(11, 15, 13.0, 3), ...row(18, 22, 15.4, 3),
+      ...arc([22.8, 10.4], [28, 10.4], 4, 1.4),
+    ],
+    flags: [{ x: 10.2, y: 7.4 }, { x: 17.4, y: 9.8 }],
+    goal: { x0: 28.6, x1: W, y0: 9.8, y1: 14, kind: 'house', x: 30.3, y: 9.8 },
+    baubles: [{ char: 0, x: 13.8, y: 8.3 }, { char: 1, x: 11, y: 13.3 }, { char: 2, x: 21.8, y: 15.7 }],
+    star: { x: 20.2, y: 16.9 },
+    bridge: { x0: 22.5, x1: 28.5, y: 9.8 },
+    hint: [{ until: 'bauble' }, { until: 'bridge', x: 20.2, y: 17.4 }, { until: 'goal', x: 30.3, y: 13.8 }],
+  },
+];

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="sv"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#3B2314"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pepparkaksgänget"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Pepparkaksgänget: den stora julrymningen. Ett samarbetsspel för tre, var och en på sin egen enhet.">
+<title>Pepparkaksgänget</title>
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+/* The game world is always 16:9 and scaled to fit (#stage); everyone sees the same thing. What changes is where the
+   buttons are: a phone held upright has the game on top and big thumb buttons below; on its side the game fills the
+   screen and see-through buttons sit in the corners; a computer has no buttons (arrows / WASD and space). The frame
+   round the game is the player's tie colour. Every button is at least 72 px on a phone, and none needs reading. */
+:root{--ink:#3B2314;--cream:#FFF4E2;--tie:#9A5622;--sl:env(safe-area-inset-left);--sr:env(safe-area-inset-right);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#3B2314;color:var(--ink);font:600 16px/1.25 Nunito,"Avenir Next","Segoe UI",system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(var(--st) + 6px) calc(var(--sr) + 6px) calc(var(--sb) + 6px) calc(var(--sl) + 6px);gap:8px}
+#stage{position:relative;flex:none;border:6px solid var(--tie);border-radius:22px;overflow:hidden;background:#FBEBD2;transition:border-color .3s}
+#c{display:block;width:100%;height:100%}
+.layer{position:absolute;inset:0;pointer-events:none}
+.layer>*{pointer-events:auto}
+button{font:inherit;color:var(--ink);border:3px solid var(--ink);border-radius:18px;background:#fff;cursor:pointer;box-shadow:0 4px 0 var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:8px;touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+button:focus-visible{outline:4px solid #2F9E6A;outline-offset:3px}
+button svg{width:70%;height:70%;pointer-events:none}
+h1,h2{font-family:"Baloo 2",Nunito,system-ui,sans-serif;font-weight:800;margin:0}
+
+/* name pills over the men */
+#tags .tag{position:absolute;transform:translate(-50%,-100%);padding:2px 10px;border:2.5px solid var(--ink);border-radius:999px;font-size:clamp(10px,1.4cqw,16px);font-weight:800;color:#fff;white-space:nowrap;pointer-events:none}
+#tags .tag.me{box-shadow:0 0 0 3px #fff}
+#stage{container-type:size}
+
+/* the corner badges and the jar */
+#hud{display:none}
+body.play #hud{display:block}
+#hudrow{position:absolute;left:1.2cqw;top:1.4cqh;display:flex;gap:1cqw;align-items:center}
+#jar{display:flex;align-items:center;gap:.4cqw;background:rgba(255,244,226,.9);border:3px solid var(--ink);border-radius:999px;padding:.4cqh 1.4cqw .4cqh .5cqw;font:800 clamp(16px,2.6cqw,34px)/1 "Baloo 2",Nunito,sans-serif}
+#jar svg{width:clamp(26px,4cqw,52px);height:clamp(26px,4cqw,52px)}
+#jar.pop{animation:pop .3s}
+@keyframes pop{50%{transform:scale(1.15)}}
+#badges{display:flex;gap:.6cqw}
+.badge{position:relative;width:clamp(30px,4.6cqw,58px);height:clamp(30px,4.6cqw,58px)}
+.badge svg{width:100%;height:100%}
+.badge.away{opacity:.3}
+.badge.me::after{content:"";position:absolute;inset:-5px;border:3px solid #fff;border-radius:50%}
+.badge .ok{position:absolute;right:-6px;bottom:-6px;width:55%;height:55%;background:#2F9E6A;color:#fff;border:2.5px solid var(--ink);border-radius:50%;display:none}
+.badge .ok svg{width:100%;height:100%}
+.badge.goal .ok{display:block}
+
+/* the lobby: three cards under the three men, then the wardrobe, then waiting for the others */
+#lobby{display:none}
+body.lobby #lobby{display:block}
+.pick{position:absolute;bottom:4cqh;transform:translateX(-50%);width:18cqw;min-height:72px;height:11cqh;flex-direction:column;gap:2px;font:800 clamp(16px,2.8cqw,36px)/1 "Baloo 2",Nunito,sans-serif;background:var(--c);color:#fff;text-shadow:0 2px 0 rgba(59,35,20,.5)}
+.pick .who{font-size:.55em;opacity:.9}
+.pick.taken{background:#B9AFA6;color:#fff}
+.pick.taken .tick{display:inline-flex}
+.pick .tick{display:none;position:absolute;right:-12px;top:-12px;width:40px;height:40px;border-radius:50%;background:#2F9E6A;border:3px solid var(--ink);color:#fff}
+.pick .tick svg{width:100%;height:100%}
+.pick.mine{box-shadow:0 0 0 5px #fff,0 4px 0 5px var(--ink)}
+.hit{position:absolute;bottom:17cqh;transform:translateX(-50%);width:16cqw;height:50cqh;background:transparent;border:0;box-shadow:none}
+.hit:active{transform:translateX(-50%)}
+#title{position:absolute;left:0;right:0;top:3cqh;text-align:center;pointer-events:none}
+#title h1{font-size:clamp(22px,5cqw,64px);color:var(--ink);text-shadow:0 3px 0 #fff}
+#title p{margin:.4cqh 0 0;font-size:clamp(12px,1.8cqw,22px)}
+#net{position:absolute;left:1.2cqw;bottom:1cqh;font-size:clamp(10px,1.3cqw,15px);opacity:.85;pointer-events:none;max-width:60%}
+
+#wardrobe{position:absolute;right:2cqw;top:4cqh;bottom:4cqh;width:44cqw;background:rgba(255,244,226,.96);border:3px solid var(--ink);border-radius:24px;box-shadow:6px 6px 0 var(--ink);padding:1.6cqh 1.4cqw;display:none;flex-direction:column;gap:1.2cqh}
+body.dress #wardrobe{display:flex}
+body.dress .pick,body.dress .hit,body.dress #title{display:none}
+.tabs{display:flex;gap:1cqw}
+.tabs button{flex:1;height:max(56px,10cqh);background:#fff}
+.tabs button[aria-selected=true]{background:#FFE3A8;box-shadow:0 0 0 3px var(--ink) inset,0 4px 0 var(--ink)}
+.items{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:1cqw;align-content:start;overflow:auto;padding:4px}
+.items button{aspect-ratio:1;min-height:56px;background:#fff}
+.items button[aria-pressed=true]{background:#D7F0E2;box-shadow:0 0 0 4px #2F9E6A inset,0 4px 0 var(--ink)}
+.row{display:flex;gap:1cqw}
+.row button{height:max(64px,11cqh)}
+#dice{width:max(64px,11cqh);flex:none}
+#back{width:max(64px,11cqh);flex:none}
+#done{flex:1;background:#2F9E6A;color:#fff;font:800 clamp(18px,3cqw,38px)/1 "Baloo 2",Nunito,sans-serif;text-shadow:0 2px 0 rgba(59,35,20,.4)}
+#done svg{width:1.3em;height:1.3em}
+
+#waiting{position:absolute;left:0;right:0;top:3cqh;display:none;justify-content:center;gap:2cqw;pointer-events:none}
+body.wait #waiting{display:flex}
+body.wait #title,body.wait .pick,body.wait .hit,body.wait #wardrobe{display:none}
+#waiting .badge{width:clamp(40px,7cqw,90px);height:clamp(40px,7cqw,90px)}
+#waiting .badge.ready .ok{display:block}
+#unready{position:absolute;left:2cqw;bottom:3cqh;width:max(64px,11cqh);height:max(64px,11cqh);display:none}
+body.wait #unready{display:inline-flex}
+#count{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font:800 32cqh/1 "Baloo 2",Nunito,sans-serif;color:#fff;-webkit-text-stroke:6px var(--ink);text-shadow:0 10px 0 var(--ink);pointer-events:none}
+body.count #count{display:flex}
+
+/* level clear, the finale */
+#cleared{display:none;position:absolute;left:0;right:0;top:10cqh;justify-content:center;gap:2cqw;pointer-events:none}
+body.cleared #cleared{display:flex}
+#cleared svg{width:13cqw;height:13cqw;animation:starIn .6s backwards}
+#cleared svg:nth-child(2){animation-delay:.2s;transform:translateY(-3cqh)}
+#cleared svg:nth-child(3){animation-delay:.4s}
+@keyframes starIn{from{transform:scale(0) rotate(-90deg);opacity:0}}
+#finale{display:none;position:absolute;left:3cqw;top:4cqh;flex-direction:column;gap:2cqh;align-items:flex-start}
+body.finale #finale{display:flex}
+#finale h2{font-size:clamp(22px,4.4cqw,56px);color:#fff;text-shadow:0 3px 0 var(--ink)}
+#again{width:max(80px,16cqh);height:max(80px,16cqh);background:#2F9E6A;color:#fff}
+
+/* controls: below the game held upright, in the corners on its side, none on a computer */
+#pad{display:none;width:100%;max-width:640px;justify-content:space-between;align-items:center;padding:0 4px;gap:12px}
+body.touch.play #pad{display:flex}
+#pad .lr{display:flex;gap:12px}
+#pad button{width:clamp(80px,24vw,120px);height:clamp(80px,24vw,120px);border-radius:28px;color:var(--ink)}
+#pad #jump{width:clamp(96px,30vw,150px);height:clamp(96px,30vw,150px);border-radius:50%;background:var(--tie);color:#fff}
+#pad button.down{transform:translateY(3px);box-shadow:0 1px 0 var(--ink);filter:brightness(.92)}
+body.portrait #pad{margin-top:auto;margin-bottom:28px}
+body.landscape.touch #pad{position:fixed;left:calc(var(--sl) + 14px);right:calc(var(--sr) + 14px);bottom:calc(var(--sb) + 14px);max-width:none;pointer-events:none}
+body.landscape.touch #pad button{pointer-events:auto;opacity:.55;width:clamp(72px,12vw,110px);height:clamp(72px,12vw,110px)}
+body.landscape.touch #pad #jump{width:clamp(84px,14vw,130px);height:clamp(84px,14vw,130px)}
+#keys{position:absolute;left:50%;bottom:2cqh;transform:translateX(-50%);display:none;gap:2cqw;align-items:center;background:rgba(255,244,226,.92);border:3px solid var(--ink);border-radius:16px;padding:.8cqh 1.6cqw;font-size:clamp(11px,1.5cqw,18px);pointer-events:none;transition:opacity 1s}
+body.play:not(.touch) #keys{display:flex}
+#keys.gone{opacity:0}
+kbd{display:inline-block;min-width:1.9em;padding:.15em .45em;border:2px solid var(--ink);border-bottom-width:4px;border-radius:7px;background:#fff;font:800 1em/1.2 Nunito,sans-serif;text-align:center}
+/* a phone held upright: the cards and the wardrobe go under the game, where the thumbs are */
+body.portrait #picks{position:fixed;left:calc(var(--sl) + 10px);right:calc(var(--sr) + 10px);top:calc(var(--below) + 14px);display:flex;gap:10px}
+body.portrait .pick{position:relative;bottom:auto;transform:none;flex:1;width:auto;height:110px;font-size:22px}
+body.portrait .hit{display:none}
+body.portrait #wardrobe{position:fixed;left:calc(var(--sl) + 8px);right:calc(var(--sr) + 8px);top:calc(var(--below) + 10px);bottom:calc(var(--sb) + 8px);width:auto;padding:12px;gap:10px}
+body.portrait .tabs button{height:72px}
+body.portrait .items{gap:10px}
+body.portrait .items button{min-height:72px}
+body.portrait .row button{height:80px}
+body.portrait #dice,body.portrait #back{width:80px}
+body.portrait #done{font-size:28px}
+body.portrait #net{position:fixed;bottom:calc(var(--sb) + 8px);font-size:13px;color:var(--cream)}
+body.portrait #title p{display:none}
+body.portrait.dress #net,body.portrait.wait #net{display:none}
+#msg{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:var(--cream);border:3px solid var(--ink);border-radius:20px;padding:16px 24px;font-size:20px;display:none;text-align:center;max-width:90vw}
+#msg.on{display:block}
+</style>
+</head><body>
+<div id="app">
+  <div id="stage">
+    <canvas id="c" aria-label="Spelet"></canvas>
+    <div id="tags" class="layer"></div>
+    <div id="hud" class="layer">
+      <div id="hudrow"><div id="jar" aria-label="Strössel i burken"></div><div id="badges"></div></div>
+      <div id="keys"><span><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd> gå</span><span><kbd>Mellanslag</kbd> / <kbd>↑</kbd> hoppa</span></div>
+    </div>
+    <div id="lobby" class="layer">
+      <div id="title"><h1>Pepparkaksgänget</h1><p>Vem är du?</p></div>
+      <div id="picks"></div>
+      <div id="wardrobe" role="dialog" aria-label="Garderoben">
+        <div class="tabs" role="tablist"></div>
+        <div class="items"></div>
+        <div class="row"><button id="back" aria-label="Byt gubbe"></button><button id="dice" aria-label="Slumpa"></button><button id="done">Klar!</button></div>
+      </div>
+      <div id="waiting"></div>
+      <button id="unready" aria-label="Tillbaka till garderoben"></button>
+      <div id="count"></div>
+      <div id="net"></div>
+    </div>
+    <div class="layer" style="pointer-events:none"><div id="cleared"></div></div>
+    <div class="layer"><div id="finale"><h2>Ni kom hem till pepparkakshuset!</h2><button id="again" aria-label="Spela igen"></button></div></div>
+  </div>
+  <div id="pad">
+    <div class="lr"><button id="left" aria-label="Vänster"></button><button id="right" aria-label="Höger"></button></div>
+    <button id="jump" aria-label="Hoppa"></button>
+  </div>
+</div>
+<div id="msg" role="status"></div>
+<script type="module" src="/app.js"></script>
+</body></html>

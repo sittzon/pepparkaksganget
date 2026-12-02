@@ -1,0 +1,14 @@
+{
+  "name": "Pepparkaksgänget",
+  "short_name": "Pepparkakor",
+  "description": "Den stora julrymningen: ett samarbetsspel för tre.",
+  "lang": "sv",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#3B2314",
+  "theme_color": "#3B2314",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "pepparkaksganget",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pepparkaksgänget: a cooperative 3D platformer for three, ages 5-9, each player on their own device, as an installable PWA served by the fieldkit engine",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "DEV=1 node server.js",
+    "test": "node --test test/*.test.js"
+  }
+}

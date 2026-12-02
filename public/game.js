@@ -1,0 +1,339 @@
+// The game on this device: this player's gingerbread man (run by shared/physics.js here, the authority on him), the
+// friends as the server last reported them (drawn a little in the past, between two snapshots, so they move
+// smoothly), and everything drawn each frame: the level, the men with their moods and motion, bubbles, sparkles,
+// the pointing arrow and confetti.
+//
+// Standing on a friend: his head is a one-way top here (physics carriers) and we tell the others whose head we are
+// on and where along it, so every device draws us on top of him as it sees him.
+import { Batch, X, project } from './render.js';
+import { drawMan, headTop } from './figures.js';
+import { buildStatic, buildDynamic, LOOKS } from './scene.js';
+import { LEVELS, W, H } from '/shared/levels.js';
+import { newBody, stepBody, worldFor, BODY } from '/shared/physics.js';
+import { PHASE, POSE, FLAG, CHARS, CLEAR_SECONDS } from '/shared/protocol.js';
+
+const BUBBLE_SECONDS = 2.2;
+const lerp = (a, b, t) => a + (b - a) * t;
+const approach = (v, to, k) => v + (to - v) * Math.min(1, k);
+
+export class Game {
+  constructor({ renderer, audio, net, send }) {
+    this.r = renderer; this.audio = audio; this.net = net; this.send = send;
+    this.S = null; this.me = 0;
+    this.stat = new Batch(); this.dyn = new Batch(); this.staticKey = '';
+    this.body = null; this.round = 0; this.respawn = null; this.bubble = null;
+    this.grabbed = new Set(); this.flagsUp = []; this.anim = new Map(); this.views = new Map(); this.prevViews = new Map();
+    this.parts = []; this.t = 0; this.sendT = 0; this.cubeX = 0; this.ladderDrop = 0; this.lid = 0; this.idleT = 0;
+    this.surpriseT = 0; this.clearAt = 0; this.localOutfit = null; this.localChar = -1;
+    this.tags = new Map(); this.events = [];
+  }
+
+  // ---------- from the server ----------
+  snapshot(s) {
+    const was = this.S;
+    this.S = s; this.me = s.me;
+    if (s.phase === PHASE.PLAY && (!was || was.round !== s.round)) this.startLevel(s);
+    if (s.phase === PHASE.CLEAR && (!was || was.phase !== PHASE.CLEAR)) this.clearAt = this.t;
+  }
+  startLevel(s) {
+    this.round = s.round; this.body = null; this.bubble = null; this.grabbed.clear(); this.anim.clear();
+    this.flagsUp = LEVELS[s.level].flags.map(() => false); this.parts.length = 0; this.cubeX = s.cubeX; this.ladderDrop = 0; this.lid = 0;
+  }
+  event(kind, e) {
+    if (kind === 'grab') { if (e.char !== this.myChar()) { this.audio.friendPick(); const a = this.animFor(this.idOf(e.char)); if (a && e.char === 2) a.spinT = 0.6; } }
+    else if (kind === 'press') this.audio.press();
+    else if (kind === 'lit') this.audio.lit();
+    else if (kind === 'star') this.audio.star();
+    else if (kind === 'clear') this.audio.clear();
+  }
+
+  myPlayer() { return this.S?.players.get(this.me) || null; }
+  myChar() { return this.myPlayer()?.char ?? -1; }
+  idOf(char) { for (const p of this.S?.players.values() || []) if (p.char === char) return p.id; return 0; }
+  animFor(id) {
+    if (!id) return null;
+    let a = this.anim.get(id);
+    if (!a) { a = { run: 0, speed: 0, lag: [0, 0], squash: 0, blink: 0, blinkT: 1 + Math.random() * 3, spinT: 0, wasGrounded: true, idle: 0, prevX: null, prevY: null }; this.anim.set(id, a); }
+    return a;
+  }
+
+  // ---------- the friends, between two snapshots ----------
+  friends() {
+    const s = this.S, views = new Map();
+    if (!s || this.net.state !== 'open') return views;
+    const smp = this.net.sample(this.net.serverTick() - this.net.interpDelay());
+    if (!smp) return views;
+    const [a, b, k] = smp;
+    for (const [id, pb] of b.players) {
+      if (id === this.me || pb.char < 0 || pb.pose === POSE.NONE || pb.round !== this.round) continue;
+      const pa = a.players.get(id), same = pa && pa.round === pb.round && pa.pose === pb.pose ? pa : pb, t = same === pb ? 0 : k;
+      views.set(id, { id, char: pb.char, outfit: pb.outfit, x: lerp(same.x, pb.x, t), y: lerp(same.y, pb.y, t), vx: lerp(same.vx, pb.vx, t), vy: lerp(same.vy, pb.vy, t),
+        grounded: pb.grounded, facing: pb.facing, pose: pb.pose, on: pb.on, ox: pb.ox, push: pb.push, atGoal: s.players.get(id)?.atGoal });
+    }
+    // anyone on someone's head: drawn on that head as we see it (two levels: a whole tower of three)
+    for (let pass = 0; pass < 2; pass++) for (const v of views.values()) {
+      if (!v.on) continue;
+      const c = v.on === this.me && this.body ? { x: this.body.x, y: this.body.y, char: this.body.char } : views.get(v.on);
+      if (c) { v.x = c.x + v.ox; v.y = c.y + BODY[c.char].h; }
+    }
+    return views;
+  }
+
+  // ---------- each frame ----------
+  frame(dt, input) {
+    this.t += dt;
+    const s = this.S;
+    if (!s) return;
+    const playing = s.phase === PHASE.PLAY || s.phase === PHASE.CLEAR;
+    this.prevViews = this.views;
+    this.views = playing ? this.friends() : new Map();
+    if (playing) this.play(dt, input);
+    this.draw(dt);
+  }
+
+  play(dt, input) {
+    const s = this.S, L = LEVELS[s.level], me = this.myPlayer();
+    this.cubeX = approach(this.cubeX, s.cubeX, dt * 12);
+    this.ladderDrop = approach(this.ladderDrop, s.flags & FLAG.LADDER ? 1 : 0, dt * 3);
+    this.lid = approach(this.lid, s.flags & FLAG.OPEN || s.phase === PHASE.CLEAR ? 1 : 0, dt * 3);
+    if (!me || me.char < 0 || !me.ready) { this.body = null; return; }
+    // into the level: at the start, or (joining late) floating in to a friend in a bubble
+    if (!this.body || this.body.char !== me.char) {
+      const sp = L.spawn[me.char];
+      this.body = newBody(me.char, sp[0], sp[1]);
+      this.respawn = [sp[0], sp[1]];
+      if (this.views.size && s.phaseTicks > 40) this.startBubble();
+    }
+    const b = this.body, ev = [];
+    const frozen = s.phase === PHASE.CLEAR;
+    if (this.bubble) this.floatBubble(dt);
+    else {
+      const world = worldFor(s.level, { ladder: s.flags & FLAG.LADDER, bridge: s.bridge, cubeX: this.cubeX });
+      for (const v of this.views.values()) {
+        if (v.pose !== POSE.PLAY) continue;
+        const pv = this.prevViews.get(v.id);
+        world.carriers.push({ id: v.id, x: v.x, w: BODY[v.char].w * 0.95, top: v.y + BODY[v.char].h, dx: pv ? v.x - pv.x : 0, dy: pv ? v.y - pv.y : 0 });
+      }
+      // fixed small steps, whatever the frame rate (the carriers' motion is spread over them)
+      const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
+      for (const c of world.carriers) { c.dx /= n; c.dy /= n; }
+      for (let i = 0; i < n; i++) {
+        const inp = frozen ? { dir: 0, jump: false, jumpPressed: false } : { ...input, jumpPressed: input.jumpPressed && i === 0 };
+        stepBody(b, inp, h, world, ev);
+      }
+      for (const e of ev) {
+        if (e === 'jump') { this.audio.jump(b.char); try { navigator.vibrate?.(12); } catch { /* none */ } }
+        else if (e === 'land') { this.audio.land(); this.puff(b.x, b.y, 4, '#FFF4E2'); }
+        else if (e === 'boing') this.audio.boing();
+        else if (e === 'climb') this.audio.climb();
+      }
+      if (input.dir || input.jumpPressed) this.idleT = 0; else this.idleT += dt;
+      // into the sink, or off the bottom: a soap bubble floats you to a friend
+      const water = L.water && b.x > L.water.x0 && b.x < L.water.x1 && b.y < L.water.y;
+      if (water || b.y < L.killY) { this.audio.pop(); this.startBubble(); }
+      // sprinkles: picked by touching them
+      if (!frozen) L.sprinkles.forEach(([sx, sy], i) => {
+        if (s.taken[i] || this.grabbed.has(i)) return;
+        if (Math.abs(sx - b.x) < b.w / 2 + 0.22 && sy > b.y - 0.2 && sy < b.y + b.h + 0.2) {
+          this.grabbed.add(i); this.send.grab(this.round, i); this.audio.pick(); this.puff(sx, sy, 6, null);
+          if (b.char === 2) { const a = this.animFor(this.me); if (a) a.spinT = 0.6; }
+        }
+      });
+    }
+    // checkpoints: passed by anyone, it's raised; passed by us, it's where we come back
+    L.flags.forEach((f, i) => {
+      const by = (x, y) => x > f.x - 0.3 && Math.abs(y - f.y) < 3;
+      if (!this.bubble && by(b.x, b.y) && b.grounded) { this.respawn = [f.x + 0.6, f.y]; this.flagsUp[i] = true; }
+      for (const v of this.views.values()) if (by(v.x, v.y)) this.flagsUp[i] = true;
+    });
+    // tell the room where we are
+    if ((this.sendT -= dt) <= 0) {
+      this.sendT = 1 / 20;
+      this.send.state({ round: this.round, x: b.x, y: b.y, vx: b.vx, vy: b.vy, grounded: b.grounded, facing: b.facing, pose: this.bubble ? POSE.BUBBLE : POSE.PLAY, on: b.on, ox: b.ox, push: b.push });
+    }
+  }
+
+  startBubble() {
+    const b = this.body;
+    this.bubble = { t: 0, x: b.x, y: b.y + b.h / 2 };
+    b.vx = b.vy = 0; b.on = 0;
+    this.surpriseT = 1.5;
+  }
+  // float to the nearest friend standing somewhere (or the last checkpoint), then pop out on top of him
+  floatBubble(dt) {
+    const bb = this.bubble, b = this.body;
+    bb.t += dt;
+    let tx = this.respawn[0], ty = this.respawn[1] + 1.2, best = Infinity;
+    for (const v of this.views.values()) {
+      if (v.pose !== POSE.PLAY || !v.grounded) continue;
+      const d = Math.hypot(v.x - bb.x, v.y - bb.y);
+      if (d < best) { best = d; tx = v.x; ty = v.y + BODY[v.char].h + 1.2; }
+    }
+    const k = Math.min(1, dt * (bb.t > 0.5 ? 2.6 : 0.6));
+    bb.x = lerp(bb.x, tx, k); bb.y = lerp(bb.y, ty, k) + Math.sin(bb.t * 5) * 0.01;
+    b.x = bb.x; b.y = bb.y - b.h / 2;
+    if (bb.t > BUBBLE_SECONDS && Math.hypot(bb.x - tx, bb.y - ty) < 0.6) {
+      this.bubble = null; b.vy = 2; b.grounded = false; this.audio.float(); this.puff(b.x, b.y + b.h / 2, 8, '#DFF4FF');
+    }
+  }
+
+  puff(x, y, n, c) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random();
+      this.parts.push({ x, y, vx: Math.cos(a) * 2.5, vy: Math.sin(a) * 2.5 + 1.5, t: 0, life: 0.5 + Math.random() * 0.3, c: c || ['#E85D2A', '#2456A6', '#F2C230', '#2F9E6A', '#E25C9A'][i % 5] });
+    }
+  }
+
+  // ---------- drawing ----------
+  draw(dt) {
+    const s = this.S, B = this.dyn.clear();
+    const lobby = s.phase === PHASE.LOBBY || s.phase === PHASE.COUNT;
+    const level = lobby ? 0 : s.phase === PHASE.FINALE ? LEVELS.length - 1 : s.level;
+    const key = `${level}`;
+    if (key !== this.staticKey) { this.stat.clear(); buildStatic(this.stat, level); this.r.upload('static', this.stat); this.staticKey = key; }
+    const L = LEVELS[level];
+    if (lobby) this.drawLobby(B);
+    else {
+      const me = this.myPlayer(), myChar = me?.char ?? -1;
+      const ownerNear = s.owner >= 0 && [...this.allMen()].some((m) => m.char === s.owner && L.button && Math.hypot(m.x - L.button.x, m.y - L.button.y) < 3);
+      buildDynamic(B, level, { t: this.t, taken: s.taken.map((x, i) => x || this.grabbed.has(i)), flags: s.flags, bridge: s.bridge, cubeX: this.cubeX, owner: s.owner, ownerNear, bank: s.bank, lidOpen: this.lid, flagsUp: this.flagsUp, ladderDrop: this.ladderDrop });
+      const clearT = s.phase === PHASE.CLEAR ? this.t - this.clearAt : s.phase === PHASE.FINALE ? this.t : -1;
+      if (s.phase === PHASE.FINALE) {   // home: everyone in front of the gingerbread house, cheering
+        const cast = [...s.players.values()].filter((p) => p.char >= 0);
+        cast.forEach((p, i) => this.drawOne(B, { id: p.id, char: p.char, outfit: p.outfit, x: L.goal.x - 1.3 + i * 1.3, y: L.goal.y, vx: 0, vy: 0, grounded: true, facing: 1, pose: POSE.PLAY, atGoal: true }, dt, this.t));
+        this.confetti(B, this.t);
+      } else for (const m of this.allMen()) this.drawOne(B, m, dt, clearT);
+      if (s.phase === PHASE.PLAY && myChar >= 0) this.hint(B, L, myChar);
+      if (clearT >= 0) this.confetti(B, clearT);
+    }
+    // little particles
+    for (const p of this.parts) { p.t += dt; p.vy -= 9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+    this.parts = this.parts.filter((p) => p.t < p.life);
+    for (const p of this.parts) B.add('sph', new X().t(p.x, p.y, 0.4).s(0.12 * (1 - p.t / p.life) + 0.03), p.c, 0.3, 0.3, 0);
+    this.r.upload('frame', B);
+    void H;
+  }
+
+  // every man in the level: this one (from the physics) and the friends (as last reported)
+  *allMen() {
+    const me = this.myPlayer();
+    if (this.body && me) yield { id: this.me, char: this.body.char, outfit: me.outfit, x: this.body.x, y: this.body.y, vx: this.body.vx, vy: this.body.vy, grounded: this.body.grounded, facing: this.body.facing, pose: this.bubble ? POSE.BUBBLE : POSE.PLAY, push: this.body.push, atGoal: me.atGoal, mine: true };
+    for (const v of this.views.values()) yield v;
+  }
+
+  drawOne(B, m, dt, clearT) {
+    const a = this.animFor(m.id), t = this.t;
+    // motion: running phase, squash on landing, trailing hats and ties
+    const sp = Math.min(1, Math.abs(m.vx) / 6);
+    a.speed = approach(a.speed, m.grounded ? sp : sp * 0.3, dt * 10);
+    a.run += dt * Math.abs(m.vx) * (m.char === 1 ? 1.7 : m.char === 2 ? 3.4 : 2.8);
+    if (m.grounded && !a.wasGrounded) a.squash = 1;
+    a.wasGrounded = m.grounded;
+    a.squash = Math.max(0, a.squash - dt * (m.char === 1 ? 3 : 5));
+    a.lag[0] = approach(a.lag[0], -m.vx * 0.12, dt * (m.char === 1 ? 4 : 8));
+    a.lag[1] = approach(a.lag[1], -m.vy * 0.05, dt * 6);
+    if ((a.blinkT -= dt) <= 0) { a.blink = 1; a.blinkT = (m.char === 1 ? 3 : 2) + Math.random() * 3; }
+    a.blink = Math.max(0, a.blink - dt * (m.char === 1 ? 4 : 9));
+    a.spinT = Math.max(0, a.spinT - dt);
+    // the face: cheering at the goal, surprised when a friend pops into a bubble, straining at the cube, bored
+    // (Ingefära falls asleep) when nothing happens for a while
+    const idle = m.mine ? this.idleT : (Math.abs(m.vx) < 0.1 ? (a.idle += dt) : (a.idle = 0));
+    const friendBubbled = [...this.allMen()].some((o) => o.id !== m.id && o.pose === POSE.BUBBLE);
+    let mood = 'glad';
+    if (m.pose === POSE.BUBBLE) mood = 'surprised';
+    else if (clearT >= 0 || m.atGoal) mood = 'cheer';
+    else if (friendBubbled) mood = 'surprised';
+    else if (m.push) mood = 'strain';
+    else if (idle > 6) mood = 'bored';
+    // where the eyes look: the nearest friend, else the nearest sprinkle
+    let look = [m.facing * 0.5, 0], bestD = 6;
+    for (const o of this.allMen()) if (o.id !== m.id) { const d = Math.hypot(o.x - m.x, o.y - m.y); if (d < bestD) { bestD = d; look = [(o.x - m.x) / Math.max(1, d), (o.y - m.y) / Math.max(1, d)]; } }
+    const pose = { t: t + m.char * 1.3, run: a.run, speed: a.speed, vy: m.grounded ? 0 : m.vy, squash: a.squash, face: mood, blink: a.blink, look, lag: a.lag, turn: m.facing * 0.42 };
+    if (a.spinT > 0) pose.spin = (1 - a.spinT / 0.6) * Math.PI * 2;
+    let lift = 0;
+    if (clearT >= 0) {   // the celebration, each in his own way
+      if (m.char === 0) { const k = (clearT * 1.1) % 1.6; if (k < 1) { pose.flip = -k * Math.PI * 2 * 2; lift = Math.sin(k * Math.PI) * 1.6; } }
+      else if (m.char === 1) pose.wave = 1;
+      else { pose.clap = 1; lift = Math.abs(Math.sin(clearT * 5)) * 0.5; }
+      pose.turn = 0;
+    } else if (m.atGoal) { if (m.char === 1) pose.wave = 1; else if (m.char === 2) { pose.wave = 1; pose.spin = Math.sin(t * 2) * 0.5; } else lift = Math.abs(Math.sin(t * 7)) * 0.25; pose.turn = 0; }
+    else if (idle > 6 && m.char === 1) pose.face = 'bored';
+    const x = new X().t(m.x, m.y + lift, 0);
+    drawMan(B, x, m.char, m.outfit, pose);
+    if (m.pose === POSE.BUBBLE) {
+      const r = BODY[m.char].h * 0.9 + 0.3, k = new X().t(m.x, m.y + BODY[m.char].h / 2, 0.3);
+      B.add('torus', k.rx(Math.PI / 2).s(r * 2 + Math.sin(t * 4) * 0.08), '#BFE8FF', 0.95, 0.35, 0.4);
+      B.add('sph', k.t(-r * 0.45, r * 0.45, 0.3).s(0.25, 0.35, 0.1), '#FFFFFF', 0.5, 0.8, 0);
+    }
+    // Ingefära asleep: little rising bubbles
+    if (pose.face === 'bored' && m.char === 1) for (let i = 0; i < 3; i++) { const k = (t * 0.6 + i / 3) % 1; B.add('sph', new X().t(m.x + 0.4 + k * 0.6, m.y + 1.7 + k * 1.2, 0.2).s(0.08 + k * 0.12), '#FFFFFF', 0.4, 0.4, 0.5); }
+  }
+
+  // the pointing arrow: over the next thing to do
+  hint(B, L, myChar) {
+    const s = this.S;
+    let at = null;
+    for (const h of L.hint) {
+      if (h.until === 'ladder' && s.flags & FLAG.LADDER) continue;
+      if (h.until === 'bridge' && s.bridge >= 1) continue;
+      if (h.until === 'bauble') { const i = L.baubles.findIndex((x) => x.char === myChar); if (i < 0 || s.flags & (FLAG.LIT0 << i)) continue; at = [L.baubles[i].x, L.baubles[i].y + 1.4]; break; }
+      if (h.until === 'goal' && this.myPlayer()?.atGoal) { at = null; break; }
+      at = [h.x, h.y]; break;
+    }
+    if (!at) return;
+    const k = new X().t(at[0], at[1] + Math.abs(Math.sin(this.t * 3)) * 0.35, 0.6);
+    B.add('cone', k.rz(Math.PI).s(0.7, 0.8, 0.5), CHARS[myChar].tie, 0.4, 0.25);
+    B.add('cap', k.t(0, 0.6, 0).s(0.3, 0.7, 0.3), CHARS[myChar].tie, 0.4, 0.25);
+  }
+
+  confetti(B, ct) {
+    for (let i = 0; i < 90; i++) {
+      const x = (i * 7.77) % W, fall = (ct * (2 + (i % 5) * 0.4) + (i * 0.37) % 1 * 6) % 20;
+      const y = H + 1 - fall;
+      B.add('cube', new X().t(x + Math.sin(ct * 2 + i) * 0.5, y, 1 + (i % 4) * 0.5).rz(ct * 3 + i).rx(ct * 2 + i).s(0.25, 0.14, 0.03), ['#E85D2A', '#2456A6', '#F2C230', '#2F9E6A', '#E25C9A', '#FFFFFF'][i % 6], 0.3, 0.2, 0);
+    }
+  }
+
+  // the lobby: the three on the baking tray in front of the oven, wearing what their players chose
+  drawLobby(B) {
+    const s = this.S;
+    const takenBy = new Map();
+    for (const p of s.players.values()) if (p.char >= 0) takenBy.set(p.char, p);
+    for (let c = 0; c < 3; c++) {
+      const p = takenBy.get(c), mine = p && p.id === this.me;
+      const outfit = mine && this.localOutfit ? this.localOutfit : p ? p.outfit : null;
+      const a = this.animFor(100 + c);
+      if ((a.blinkT -= 1 / 60) <= 0) { a.blink = 1; a.blinkT = 2 + Math.random() * 3; }
+      a.blink = Math.max(0, a.blink - 0.12);
+      const preview = !p && this.localChar === c;
+      const pose = { t: this.t + c, run: 0, speed: 0, face: p?.ready ? 'cheer' : 'glad', blink: a.blink, look: [0, 0], lag: [Math.sin(this.t * 2 + c) * 0.1, 0], turn: 0 };
+      if (mine && !p.ready) pose.wave = 1;
+      if (p?.ready) pose.clap = 1;
+      if (s.phase === PHASE.COUNT) pose.face = 'cheer';
+      drawMan(B, new X().t(LOBBY_X[c], 2.35, 0.4), c, preview ? this.localOutfit : outfit, pose);
+    }
+  }
+
+  // name pills over each man (CSS pixels in the canvas)
+  tagsOn(fn) {
+    const s = this.S;
+    if (!s || !this.r.vp) return;
+    const w = this.r.canvas.clientWidth, h = this.r.canvas.clientHeight;
+    if (s.phase === PHASE.LOBBY || s.phase === PHASE.COUNT) return;
+    for (const m of this.allMen()) {
+      const p = project(this.r.vp, [m.x, m.y + headTop(m.char) + 0.45 + (m.pose === POSE.BUBBLE ? 0.6 : 0), 0], w, h);
+      if (p) fn(m, p);
+    }
+  }
+
+  view() {
+    const s = this.S, lobby = !s || s.phase === PHASE.LOBBY || s.phase === PHASE.COUNT;
+    const level = lobby ? 0 : s.phase === PHASE.FINALE ? LEVELS.length - 1 : s.level, look = LOOKS[LEVELS[level].theme];
+    const light = { ...look.light, center: [16, 9, -1], half: [24, 20] };
+    if (lobby) return { eye: [3, 4.1, 9.2], target: [3, 3.55, 0], fov: 0.6, light, bg: look.bg, line: 0.0022 };
+    if (s.phase === PHASE.FINALE) return { eye: [27.5, 13.8, 13], target: [29.6, 12, 0], fov: 0.6, light, bg: look.bg, line: 0.0022 };
+    return { eye: [W / 2, 10.3, 34], target: [W / 2, 9.3, 0], fov: 0.505, light, bg: look.bg, line: 0.0018 };
+  }
+}
+export const LOBBY_X = [1.15, 3, 4.85];
+export { CLEAR_SECONDS };

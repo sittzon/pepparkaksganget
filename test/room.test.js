@@ -1,0 +1,131 @@
+// The room, with fake connections: the lobby (one man each, ready, the count), the shared sprinkle jar, the coloured
+// button and its owner, the sugar cube, the baubles and the light bridge, the goal that needs everyone, the levels
+// in a row and the finale.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Room } from '../room.js';
+import { Reader, Writer } from '../fieldkit/wire/codec.js';
+import { VERSION, C, S, PHASE, POSE, FLAG, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, helloMessage, pickMessage, readyMessage, grabMessage, stateMessage, againMessage, outfitMessage } from '../shared/protocol.js';
+import { LEVELS } from '../shared/levels.js';
+
+class FakeConn {
+  constructor() { this.h = {}; this.sent = []; this.open = true; this.bufferedAmount = 0; }
+  on(k, f) { this.h[k] = f; }
+  send(b) { this.sent.push(new Uint8Array(b)); }
+  close() { this.open = false; this.h.close?.(); }
+  terminate() { this.close(); }
+  msg(bytes) { this.h.message(bytes, true); }
+}
+function join(room) {
+  const c = new FakeConn(); room.connect(c); c.msg(helloMessage(''));
+  const w = new Reader(c.sent.find((b) => b[0] === S.WELCOME)); w.u8();
+  return { c, id: w.u8() };
+}
+const ticks = (room, n) => { for (let i = 0; i < n; i++) room.update(); };
+const at = (p, round, x, y, extra = {}) => p.c.msg(stateMessage({ round, x, y, vx: 0, vy: 0, grounded: true, facing: 1, pose: POSE.PLAY, on: 0, ox: 0, push: 0, ...extra }));
+function start(room, chars) {
+  const ps = chars.map((ch) => { const p = join(room); p.c.msg(pickMessage(ch)); p.c.msg(readyMessage(true)); return p; });
+  ticks(room, COUNT_SECONDS * TICK_RATE + 2);
+  assert.equal(room.phase, PHASE.PLAY);
+  return ps;
+}
+
+test('the lobby: one man each, and the count starts when everyone is ready', () => {
+  const room = new Room();
+  const a = join(room), b = join(room);
+  a.c.msg(pickMessage(0)); b.c.msg(pickMessage(0));
+  assert.equal(room.players.get(a.id).char, 0);
+  assert.equal(room.players.get(b.id).char, -1, 'Kanel was taken');
+  b.c.msg(pickMessage(2)); b.c.msg(outfitMessage({ hat: 1, eyes: 3, face: 2 }));
+  assert.deepEqual(room.players.get(b.id).outfit, { hat: 1, eyes: 3, face: 2 });
+  a.c.msg(readyMessage(true)); ticks(room, 2);
+  assert.equal(room.phase, PHASE.LOBBY, 'waits for the other');
+  b.c.msg(readyMessage(true)); ticks(room, 2);
+  assert.equal(room.phase, PHASE.COUNT);
+  b.c.msg(readyMessage(false)); ticks(room, 1);
+  assert.equal(room.phase, PHASE.LOBBY, 'un-ready stops the count');
+  b.c.msg(readyMessage(true)); ticks(room, COUNT_SECONDS * TICK_RATE + 2);
+  assert.equal(room.phase, PHASE.PLAY); assert.equal(room.level, 0);
+});
+
+test('a fourth device is told the game is full; an old one to reload', () => {
+  const room = new Room();
+  for (let i = 0; i < 3; i++) join(room);
+  const c = new FakeConn(); room.connect(c); c.msg(helloMessage(''));
+  assert.equal(c.sent[0][0], S.KICK);
+  const old = new FakeConn(); room.connect(old); old.msg(new Writer(8).u8(C.HELLO).u8(VERSION + 1).str('').bytes());
+  assert.equal(old.sent[0][0], S.KICK);
+});
+
+test('sprinkles go in one shared jar, each only once', () => {
+  const room = new Room();
+  const [a, b] = start(room, [0, 1]);
+  a.c.msg(grabMessage(room.round, 3)); b.c.msg(grabMessage(room.round, 3)); b.c.msg(grabMessage(room.round, 4));
+  b.c.msg(grabMessage(room.round + 1, 5));   // (an old level's)
+  assert.equal(room.bank, 2);
+});
+
+test('the goal opens only when everyone playing stands in it, then the next level', () => {
+  const room = new Room();
+  const [a, b] = start(room, [0, 2]);
+  const g = LEVELS[0].goal;
+  at(a, room.round, g.x, g.y); ticks(room, 2);
+  assert.equal(room.phase, PHASE.PLAY);
+  at(b, room.round, g.x - 1, g.y); ticks(room, 2);
+  assert.equal(room.phase, PHASE.CLEAR);
+  assert.ok(room.flags & FLAG.OPEN);
+  ticks(room, CLEAR_SECONDS * TICK_RATE + 1);
+  assert.equal(room.phase, PHASE.PLAY); assert.equal(room.level, 1);
+});
+
+test('the pantry button: only its owner presses it, it drops the ladder; the cube is pushed', () => {
+  const room = new Room();
+  const ps = start(room, [0, 1, 2]);
+  room.startLevel(1);
+  const L = LEVELS[1], owner = room.owner, other = ps.find((_, i) => i !== owner);
+  at(other, room.round, L.button.x, L.button.y); ticks(room, 2);
+  assert.ok(!(room.flags & FLAG.LADDER), 'not by another tie');
+  at(ps[owner], room.round, L.button.x, L.button.y); ticks(room, 2);
+  assert.ok(room.flags & FLAG.LADDER);
+  // push the cube from its left side for a second
+  const x0 = room.cubeX;
+  for (let i = 0; i < TICK_RATE; i++) { at(other, room.round, room.cubeX - L.cube.s / 2 - 0.4, L.cube.y, { push: 1 }); room.update(); }
+  assert.ok(room.cubeX > x0 + 1.5, `cube moved ${x0} -> ${room.cubeX}`);
+  // the next time the pantry is played, someone else's tie
+  const first = room.owner; room.startLevel(1); assert.notEqual(room.owner, first);
+});
+
+test('alone in the pantry, the ladder is down already', () => {
+  const room = new Room();
+  start(room, [1]); room.startLevel(1); ticks(room, 1);
+  assert.ok(room.flags & FLAG.LADDER);
+});
+
+test('the tree: each lights his own bauble, then the star and the bridge; absent ties are lit already', () => {
+  const room = new Room();
+  const [a, b] = start(room, [0, 2]);
+  room.startLevel(2); ticks(room, 1);
+  const L = LEVELS[2];
+  assert.ok(room.flags & FLAG.LIT1, "Ingefära isn't playing: his is lit");
+  const kb = L.baubles[0], nb = L.baubles[2];
+  at(b, room.round, kb.x, kb.y - 0.6); ticks(room, 2);
+  assert.ok(!(room.flags & FLAG.LIT0), "not Nejlika on Kanel's");
+  at(a, room.round, kb.x, kb.y - 0.6); at(b, room.round, nb.x, nb.y - 0.6); ticks(room, 2);
+  assert.ok(room.flags & FLAG.STAR);
+  ticks(room, 3 * TICK_RATE);
+  assert.equal(room.bridge, 1);
+  at(a, room.round, L.goal.x, L.goal.y); at(b, room.round, L.goal.x + 0.8, L.goal.y); ticks(room, 2);
+  assert.equal(room.phase, PHASE.CLEAR);
+  ticks(room, CLEAR_SECONDS * TICK_RATE + 1);
+  assert.equal(room.phase, PHASE.FINALE);
+  a.c.msg(againMessage()); ticks(room, 1);
+  assert.equal(room.phase, PHASE.LOBBY);
+});
+
+test('everyone leaving sends the room back to the lobby', async () => {
+  const room = new Room();
+  const [a] = start(room, [0]);
+  a.c.close();
+  room.players.clear(); ticks(room, 1);
+  assert.equal(room.phase, PHASE.LOBBY);
+});

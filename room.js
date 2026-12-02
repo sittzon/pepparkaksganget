@@ -1,0 +1,190 @@
+// The shared game: one room of up to three gingerbread men, each on his own device. On fieldkit's server parts: a
+// SnapshotSession per device (snapshots as deltas against what it confirmed, events, backpressure) and a fixed 20 Hz
+// loop (server.js). The messages are in shared/protocol.js, the levels in shared/levels.js.
+//
+//   lobby     everyone picks a gingerbread man (one each) and dresses him; when all have pressed Klar: 3, 2, 1
+//   play      each device reports its own man; the room keeps the sprinkle jar, the button and ladder, the sugar
+//             cube, the baubles, star and light bridge, and opens the goal once everyone playing stands in it
+//   clear     a few seconds of celebration, then the next level (after the third: the finale, the house)
+//
+// Fewer than three is fine: a button or bauble whose tie isn't playing can be pressed by anyone / is lit already,
+// and a man alone finds the ladder down (nobody to build a tower with).
+import { randomBytes } from 'node:crypto';
+import { Reader, Writer } from './fieldkit/wire/codec.js';
+import { EventQueue, SnapshotSession, createNetStats } from './fieldkit/server/session.js';
+import { VERSION, MAX_PLAYERS, C, S, E, PHASE, POSE, FLAG, NO_STATE, NOBODY, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, HATS, EYES, FACES, CHARS, readState, writeCommon } from './shared/protocol.js';
+import { LEVELS } from './shared/levels.js';
+import { BODY } from './shared/physics.js';
+
+const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
+const GRACE_MS = 10000;      // a dropped device has this long to come back as the same player
+const CUBE_SPEED = 2.4;      // units a second while someone pushes
+const BRIDGE_SECONDS = 2;    // the light bridge grows this long
+const LIT = [FLAG.LIT0, FLAG.LIT1, FLAG.LIT2];
+
+export class Room {
+  constructor({ log = () => {} } = {}) {
+    this.log = log;
+    this.tick = 0; this.players = new Map(); this.nextId = 1;
+    this.events = new EventQueue(256); this.stats = createNetStats(); this.common = new Writer(512);
+    this.phase = PHASE.LOBBY; this.phaseAt = 0; this.level = 0; this.round = 0; this.bank = 0;
+    this.taken = []; this.flags = 0; this.bridge = 0; this.cubeX = 0; this.owner = -1; this.pantryPlays = 0;
+  }
+
+  // ---------- phases and levels ----------
+  setPhase(ph) { this.phase = ph; this.phaseAt = this.tick; }
+  seconds() { return (this.tick - this.phaseAt) / TICK_RATE; }
+  startLevel(i) {
+    const L = LEVELS[i];
+    this.level = i; this.round = (this.round % 255) + 1;
+    if (i === 0) this.bank = 0;
+    this.taken = L.sprinkles.map(() => false);
+    this.flags = 0; this.bridge = 0; this.cubeX = L.cube ? L.cube.x : 0;
+    // the coloured button: a different tie each time the pantry is played, so everyone gets to press it
+    this.owner = L.button ? (L.button.owner === 'rotate' ? this.pantryPlays++ % CHARS.length : L.button.owner) : -1;
+    for (const p of this.players.values()) { p.atGoal = false; p.state = { ...NO_STATE }; }
+    this.setPhase(PHASE.PLAY);
+    this.events.push().u8(E.START).u8(i);
+  }
+  toLobby() {
+    for (const p of this.players.values()) { p.ready = false; p.atGoal = false; p.state = { ...NO_STATE }; }
+    this.setPhase(PHASE.LOBBY);
+  }
+
+  // ---------- players ----------
+  cast() { return [...this.players.values()].filter((p) => p.char >= 0); }
+  add(conn) {
+    const p = { id: this.nextId++, conn, grace: false, token: randomBytes(8).toString('hex'), char: -1, outfit: { hat: 0, eyes: 0, face: 0 }, ready: false, atGoal: false, state: { ...NO_STATE }, events: new EventQueue(32) };
+    p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats });
+    this.players.set(p.id, p);
+    if (this.nextId > 250) this.nextId = 1;   // (ids are a byte on the wire, 0 is nobody)
+    return p;
+  }
+  pick(p, ch) {
+    if (ch === NOBODY) { p.char = -1; p.ready = false; return; }
+    if (ch >= CHARS.length || [...this.players.values()].some((q) => q !== p && q.char === ch)) return;
+    if (p.char !== ch) { p.char = ch; p.ready = false; p.state = { ...NO_STATE }; }
+  }
+
+  // ---------- the level's shared things ----------
+  play() {
+    const L = LEVELS[this.level];
+    const cast = this.cast(), present = new Set(cast.map((p) => p.char));
+    const active = cast.filter((p) => p.state.pose !== POSE.NONE && p.state.round === this.round);
+    const near = (p, x, y, r) => Math.hypot(p.state.x - x, p.state.y + BODY[p.char].h / 2 - y) < r;
+
+    // the coloured button drops the spaghetti ladder (alone, it's down already)
+    if (L.button && !(this.flags & FLAG.LADDER)) {
+      const b = L.button, anyone = this.owner < 0 || !present.has(this.owner);
+      const presser = active.find((p) => (anyone || p.char === this.owner) && p.state.grounded && Math.abs(p.state.x - b.x) < b.w / 2 + 0.3 && Math.abs(p.state.y - b.y) < 0.35);
+      if (presser || cast.length < 2) {
+        this.flags |= FLAG.LADDER;
+        this.events.push().u8(E.PRESS).u8(presser ? presser.char : NOBODY);
+      }
+    }
+    // the sugar cube slides while someone walks into its side
+    if (L.cube) {
+      const c = L.cube;
+      for (const p of active) {
+        const d = p.state.push;
+        if (!d || Math.abs(p.state.y - c.y) > 0.4) continue;
+        const side = this.cubeX - d * (c.s / 2 + BODY[p.char].w / 2);
+        if (Math.abs(p.state.x - side) < 0.6) this.cubeX = Math.max(c.min, Math.min(c.max, this.cubeX + d * CUBE_SPEED / TICK_RATE));
+      }
+    }
+    // the baubles: each lit by its own tie (or already lit, when nobody wears that tie); all three light the star,
+    // and the star grows the light bridge
+    if (L.baubles) {
+      L.baubles.forEach((b, i) => {
+        if (this.flags & LIT[i]) return;
+        const by = active.find((p) => p.char === b.char && near(p, b.x, b.y, 1.1));
+        if (by || !present.has(b.char)) { this.flags |= LIT[i]; this.events.push().u8(E.LIT).u8(i); }
+      });
+      if (!(this.flags & FLAG.STAR) && L.baubles.every((_, i) => this.flags & LIT[i])) { this.flags |= FLAG.STAR; this.events.push().u8(E.STAR); }
+      if (this.flags & FLAG.STAR) this.bridge = Math.min(1, this.bridge + 1 / (BRIDGE_SECONDS * TICK_RATE));
+    }
+    // the goal: everyone who plays, standing in it
+    const g = L.goal;
+    for (const p of this.players.values()) p.atGoal = active.includes(p) && p.state.x > g.x0 && p.state.x < g.x1 && p.state.y > g.y0 - 0.1 && p.state.y < g.y1;
+    if (cast.length && cast.every((p) => p.atGoal)) {
+      this.flags |= FLAG.OPEN;
+      this.events.push().u8(E.CLEAR).u8(this.level);
+      this.setPhase(PHASE.CLEAR);
+    }
+  }
+
+  update() {
+    this.tick++;
+    if (!this.players.size) { if (this.phase !== PHASE.LOBBY) this.toLobby(); this.events.reset(); return; }
+    const cast = this.cast(), online = [...this.players.values()].filter((p) => p.conn);
+    if (this.phase === PHASE.LOBBY) {
+      if (cast.length && online.every((p) => p.char >= 0 && p.ready)) this.setPhase(PHASE.COUNT);
+    } else if (this.phase === PHASE.COUNT) {
+      if (!cast.length || !online.every((p) => p.char >= 0 && p.ready)) this.setPhase(PHASE.LOBBY);
+      else if (this.seconds() >= COUNT_SECONDS) this.startLevel(0);
+    } else if (this.phase === PHASE.PLAY) {
+      if (!cast.length) this.toLobby(); else this.play();
+    } else if (this.phase === PHASE.CLEAR) {
+      if (this.seconds() >= CLEAR_SECONDS) { if (this.level + 1 < LEVELS.length) this.startLevel(this.level + 1); else this.setPhase(PHASE.FINALE); }
+    }
+    // the part every snapshot shares, written once
+    const w = this.common.reset();
+    writeCommon(w, this);
+    const common = w.bytes().slice();
+    for (const p of this.players.values()) {
+      if (!p.conn) continue;
+      p.session.flush(this.tick, this.events, p.events, (b) => b.u8(p.id), common);
+    }
+    this.events.reset();
+  }
+
+  message(p, data, conn) {
+    const r = new Reader(data), type = r.u8();
+    if (type === C.STATE) p.state = readState(r);
+    else if (type === C.PICK) this.pick(p, r.u8());
+    else if (type === C.OUTFIT) {
+      const hat = r.u8(), eyes = r.u8(), face = r.u8();
+      if (hat < HATS.length && eyes < EYES.length && face < FACES.length) p.outfit = { hat, eyes, face };
+    } else if (type === C.READY) p.ready = !!r.u8() && p.char >= 0;
+    else if (type === C.GRAB) {
+      const round = r.u8(), i = r.u8();
+      if (this.phase === PHASE.PLAY && round === this.round && i < this.taken.length && !this.taken[i] && p.char >= 0) {
+        this.taken[i] = true; this.bank++;
+        this.events.push().u8(E.GRAB).u8(i).u8(p.char);
+      }
+    } else if (type === C.AGAIN) { if (this.phase === PHASE.FINALE) this.toLobby(); }
+    else if (type === C.ACK) p.session.ack(r.u32());
+    else if (type === C.PING) conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
+  }
+
+  connect(conn) {
+    let p = null;
+    conn.on('message', (data, binary) => {
+      if (!binary) return conn.close(1003, 'binary only');
+      try {
+        if (p) return this.message(p, data, conn);
+        const r = new Reader(data);
+        if (r.u8() !== C.HELLO) return conn.close(4001, 'expected hello');
+        if (r.u8() !== VERSION) { conn.send(new Writer(16).u8(S.KICK).str('old').bytes()); return conn.close(4002, 'version'); }
+        const token = r.str();
+        p = [...this.players.values()].find((q) => q.token === token) || null;
+        if (p) { p.conn = conn; p.grace = false; p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats }); }   // back after a drop
+        else {
+          if (this.players.size >= MAX_PLAYERS) { conn.send(new Writer(16).u8(S.KICK).str('full').bytes()); return conn.close(4003, 'full'); }
+          p = this.add(conn);
+          this.events.push().u8(E.JOINED).u8(p.id);
+        }
+        conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).bytes());
+      } catch { conn.close(4000, 'bad message'); }
+    });
+    conn.on('close', () => {
+      if (!p || p.conn !== conn) return;
+      const gone = p; gone.conn = null; gone.grace = true;
+      setTimeout(() => {
+        if (gone.conn || this.players.get(gone.id) !== gone) return;
+        this.players.delete(gone.id);
+        this.events.push().u8(E.LEFT).u8(gone.id);
+      }, GRACE_MS).unref?.();
+    });
+  }
+}

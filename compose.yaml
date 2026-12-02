@@ -1,0 +1,24 @@
+# Pepparkaksgänget in a container: Docker, or OrbStack on a Mac.
+#
+#   PUBLIC_URL=http://$(ipconfig getifaddr en0):8643 docker compose up -d --build
+#
+# The other devices (phones, tablets) open the PUBLIC_URL address; the lobby shows it. The server can't find it
+# itself, as it only sees the container's own network. PORT=9000 (and :9000 in PUBLIC_URL) changes the port. Put it
+# behind a TLS reverse proxy to host it for real (browsers install it as an app only over HTTPS); the proxy must pass
+# WebSocket upgrades on /ws.
+services:
+  pepparkaksganget:
+    build: .
+    image: pepparkaksganget
+    container_name: pepparkaksganget
+    ports:
+      - "${PORT:-8643}:8080"   # (8643 on the Mac: 8080 is often taken by something else)
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:-}
+    labels:
+      dev.orbstack.domains: pepparkaksganget.orb.local
+      dev.orbstack.http-port: "8080"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

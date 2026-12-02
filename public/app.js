@@ -1,0 +1,273 @@
+// Pepparkaksgänget on fieldkit: the page. It lays the 16:9 game out for the device (phone upright, phone on its
+// side, tablet, computer), reads the buttons (touch, keyboard, gamepad), runs the lobby and the wardrobe, joins the
+// room (net.js) and draws every frame (game.js, render.js). Also the PWA: service worker, updates.
+import { registerWorker, reloadForUpdate } from '/fieldkit/client/pwa.js';
+import { InputDevices } from '/fieldkit/input/devices.js';
+import { deviceClass, renderSize } from '/fieldkit/gfx/device.js';
+import { Renderer, project } from './render.js';
+import { Game, LOBBY_X } from './game.js';
+import { RoomNet } from './net.js';
+import { GingerAudio } from './audio.js';
+import { HAT_ICONS, EYE_ICONS, FACE_ICONS, TAB_ICONS, DIE, TICK, LEFT, RIGHT, JUMP, AGAIN, BACK, JAR, BIG_STAR, tieBadge } from './icons.js';
+import { PHASE, CHARS, HATS, EYES, FACES, COUNT_SECONDS, TICK_RATE, stateMessage, grabMessage, pickMessage, outfitMessage, readyMessage, againMessage } from '/shared/protocol.js';
+
+const $ = (id) => document.getElementById(id);
+const body = document.body;
+const OUTFIT_KEY = 'pepparkaksganget.outfit';
+
+// ---------- PWA ----------
+registerWorker({ onUpdate: () => location.reload() });
+
+// ---------- the pieces ----------
+const canvas = $('c');
+let renderer;
+try { renderer = new Renderer(canvas); } catch (e) { showMsg('Den här webbläsaren kan inte visa spelet (WebGL2 saknas).'); throw e; }
+const audio = new GingerAudio();
+const touch = matchMedia('(pointer: coarse)').matches;
+body.classList.toggle('touch', touch);
+
+// ---------- input: keyboard and gamepad (fieldkit), and the touch buttons ----------
+class Buttons extends InputDevices {
+  constructor() { super(canvas, { pointerLock: false, preventKeys: ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] }); this.padDir = 0; this.padJump = false; }
+  padGame(g, b) { this.padJump = b(0) || b(1); this.padDir = b(14) ? -1 : b(15) ? 1 : 0; }
+  padGone() { this.padDir = 0; this.padJump = false; }
+}
+const inp = new Buttons();
+const held = { left: false, right: false, jump: false };
+let touchJumpEdge = false, padJumpWas = false, keyJumpWas = false;
+for (const [id, k] of [['left', 'left'], ['right', 'right'], ['jump', 'jump']]) {
+  const el = $(id);
+  el.innerHTML = id === 'left' ? LEFT : id === 'right' ? RIGHT : JUMP;
+  const down = (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); if (!held[k] && k === 'jump') touchJumpEdge = true; held[k] = true; el.classList.add('down'); unlockAudio(); };
+  const up = (e) => { e.preventDefault(); held[k] = false; el.classList.remove('down'); };
+  el.addEventListener('pointerdown', down); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+function readInput(dt) {
+  inp.pollGamepad(dt);
+  const k = inp.keys;
+  const kd = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0);
+  const sd = Math.abs(inp.gp.mx) > 0.3 ? Math.sign(inp.gp.mx) : 0;
+  const dir = Math.max(-1, Math.min(1, kd + (held.right ? 1 : 0) - (held.left ? 1 : 0) + inp.padDir + sd));
+  const keyJump = k.has('Space') || k.has('ArrowUp') || k.has('KeyW');
+  const jump = keyJump || held.jump || inp.padJump;
+  const jumpPressed = (keyJump && !keyJumpWas) || touchJumpEdge || (inp.padJump && !padJumpWas);
+  keyJumpWas = keyJump; padJumpWas = inp.padJump; touchJumpEdge = false;
+  if (dir || jump) hideKeysSoon();
+  return { dir, jump, jumpPressed };
+}
+let audioOn = false;
+function unlockAudio() { if (audioOn) return; audioOn = true; try { audio.init(); } catch { audioOn = false; } }
+addEventListener('pointerdown', unlockAudio, { capture: true });
+addEventListener('keydown', unlockAudio, { capture: true });
+
+// ---------- the room ----------
+let S = null, me = 0;
+const net = new RoomNet({
+  status: (state) => { if (state === 'open') hideMsg(); else if (state === 'reconnecting') showMsg('Ansluter igen…'); },
+  welcome: (w) => { me = w.id; hideMsg(); if (myOutfit) net.send(outfitMessage(myOutfit)); },
+  snapshot: (r) => { const s = net.readSnap(r); const was = S; S = s; game.snapshot(s); onSnap(was, s); },
+  event: (kind, e) => {
+    game.event(kind, e);
+    if (kind === 'joined' && e.id !== me) audio.joined();
+  },
+  kicked: (why) => {
+    if (why === 'old') reloadForUpdate({ key: 'pepparkaksganget.reload' });
+    else showMsg(why === 'full' ? 'Spelet är fullt: tre spelare är redan med.' : 'Kunde inte vara med.');
+  },
+  disconnected: () => {},
+});
+const send = {
+  state: (s) => net.send(stateMessage(s)),
+  grab: (round, i) => net.send(grabMessage(round, i)),
+};
+const game = new Game({ renderer, audio, net, send });
+
+let myOutfit = { hat: 0, eyes: 0, face: 0 };
+try { const o = JSON.parse(localStorage.getItem(OUTFIT_KEY) || 'null'); if (o) myOutfit = { hat: o.hat % HATS.length | 0, eyes: o.eyes % EYES.length | 0, face: o.face % FACES.length | 0 }; } catch { /* none */ }
+game.localOutfit = myOutfit;
+function setOutfit(o) {
+  myOutfit = o; game.localOutfit = o;
+  try { localStorage.setItem(OUTFIT_KEY, JSON.stringify(o)); } catch { /* none */ }
+  net.send(outfitMessage(o));
+  renderWardrobe();
+}
+
+// only from the game's own server: join, and show where the others can open it
+fetch('/api/lan', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((lan) => {
+  if (!lan) return showMsg('Starta spelets server för att spela.');
+  const addr = (lan.addresses && lan.addresses[0]) || location.origin;
+  $('net').textContent = `Fler spelare: öppna ${addr} på en annan enhet`;
+  net.connect('');
+}).catch(() => showMsg('Starta spelets server för att spela.'));
+
+// ---------- the lobby and the wardrobe ----------
+let tab = 0, pickFocus = 0;
+const picks = $('picks');
+picks.innerHTML = CHARS.map((c, i) => `<button class="pick" data-c="${i}" style="--c:${c.tie}"><span>${c.name}</span><span class="who"></span><span class="tick">${TICK}</span></button><button class="hit" data-c="${i}" aria-label="${c.name}"></button>`).join('');
+picks.addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b) choose(Number(b.dataset.c)); });
+function choose(c) {
+  if (!S) return;
+  const taken = [...S.players.values()].some((p) => p.id !== me && p.char === c);
+  if (taken) return;
+  audio.tap();
+  net.send(pickMessage(c)); net.send(outfitMessage(myOutfit));
+}
+$('back').innerHTML = BACK; $('back').onclick = () => { audio.tap(); net.send(pickMessage(-1)); };
+$('dice').innerHTML = DIE; $('dice').onclick = () => {
+  audio.tap();
+  const r = (n) => Math.floor(Math.random() * n);
+  setOutfit({ hat: 1 + r(HATS.length - 1), eyes: r(EYES.length), face: r(FACES.length) });
+};
+$('done').innerHTML = `${TICK}<span>Klar!</span>`; $('done').onclick = () => { audio.tap(); net.send(readyMessage(true)); };
+$('unready').innerHTML = BACK; $('unready').onclick = () => { audio.tap(); net.send(readyMessage(false)); };
+$('again').innerHTML = AGAIN; $('again').onclick = () => { audio.tap(); net.send(againMessage()); };
+$('jar').innerHTML = `${JAR}<span id="bank">0</span>`;
+$('cleared').innerHTML = BIG_STAR + BIG_STAR + BIG_STAR;
+
+const SLOTS = ['hat', 'eyes', 'face'], LISTS = [HATS, EYES, FACES], ICONS = [HAT_ICONS, EYE_ICONS, FACE_ICONS], TAB_NAMES = ['Huvud', 'Ögon', 'Ansikte'];
+const tabsEl = document.querySelector('.tabs'), itemsEl = document.querySelector('.items');
+tabsEl.innerHTML = TAB_ICONS.map((ic, i) => `<button role="tab" data-t="${i}" aria-label="${TAB_NAMES[i]}">${ic}</button>`).join('');
+tabsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { tab = Number(b.dataset.t); audio.tap(); renderWardrobe(); } });
+itemsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { audio.tap(); setOutfit({ ...myOutfit, [SLOTS[tab]]: Number(b.dataset.i) }); } });
+function renderWardrobe() {
+  for (const b of tabsEl.children) b.setAttribute('aria-selected', String(Number(b.dataset.t) === tab));
+  const cur = myOutfit[SLOTS[tab]];
+  itemsEl.innerHTML = LISTS[tab].map((name, i) => `<button data-i="${i}" aria-label="${name}" title="${name}" aria-pressed="${i === cur}">${ICONS[tab][i]}</button>`).join('');
+}
+renderWardrobe();
+
+// keys for the lobby on a computer: arrows and Enter
+addEventListener('keydown', (e) => {
+  if (!S || !body.classList.contains('lobby')) return;
+  const p = S.players.get(me);
+  if (!p || p.char < 0) {
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { pickFocus = (pickFocus + (e.code === 'ArrowLeft' ? 2 : 1)) % 3; picks.querySelector(`.pick[data-c="${pickFocus}"]`)?.focus(); }
+    else if (e.code === 'Enter' || e.code === 'Space') { if (document.activeElement?.classList.contains('pick')) return; choose(pickFocus); }
+  } else if (!p.ready) {
+    const list = LISTS[tab];
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') setOutfit({ ...myOutfit, [SLOTS[tab]]: (myOutfit[SLOTS[tab]] + (e.code === 'ArrowLeft' ? list.length - 1 : 1)) % list.length });
+    else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { tab = (tab + (e.code === 'ArrowUp' ? 2 : 1)) % 3; renderWardrobe(); }
+    else if (e.code === 'Enter') net.send(readyMessage(true));
+    else if (e.code === 'Escape' || e.code === 'Backspace') net.send(pickMessage(-1));
+  } else if (e.code === 'Escape' || e.code === 'Backspace') net.send(readyMessage(false));
+});
+
+// ---------- what the page shows, from the room's state ----------
+let lastCount = -1, lastBank = 0, keysTimer = 0;
+function onSnap(was, s) {
+  const p = s.players.get(me), mine = p?.char ?? -1;
+  const lobby = s.phase === PHASE.LOBBY || s.phase === PHASE.COUNT || ((s.phase === PHASE.PLAY || s.phase === PHASE.CLEAR) && (mine < 0 || !p.ready));
+  const playing = !lobby && (s.phase === PHASE.PLAY || s.phase === PHASE.CLEAR);
+  body.classList.toggle('lobby', lobby);
+  body.classList.toggle('play', playing);
+  body.classList.toggle('dress', lobby && mine >= 0 && !p.ready);
+  body.classList.toggle('wait', lobby && mine >= 0 && !!p.ready);
+  body.classList.toggle('count', s.phase === PHASE.COUNT);
+  body.classList.toggle('cleared', s.phase === PHASE.CLEAR);
+  body.classList.toggle('finale', s.phase === PHASE.FINALE);
+  document.documentElement.style.setProperty('--tie', mine >= 0 ? CHARS[mine].tie : '#9A5622');
+  // the three cards
+  for (const b of picks.querySelectorAll('.pick')) {
+    const c = Number(b.dataset.c), by = [...s.players.values()].find((q) => q.char === c);
+    b.classList.toggle('taken', !!by && by.id !== me);
+    b.classList.toggle('mine', !!by && by.id === me);
+    b.querySelector('.who').textContent = by ? (by.id === me ? 'Du' : '') : '';
+  }
+  // waiting for the others
+  const cast = [...s.players.values()].filter((q) => q.char >= 0).sort((a, b) => a.char - b.char);
+  const wkey = cast.map((q) => `${q.char}${q.ready ? 1 : 0}`).join();
+  if (wkey !== onSnap.wkey) { onSnap.wkey = wkey; $('waiting').innerHTML = cast.map((q) => `<div class="badge${q.ready ? ' ready' : ''}${q.id === me ? ' me' : ''}">${tieBadge(q.char)}<span class="ok">${TICK}</span></div>`).join(''); }
+  // 3, 2, 1
+  if (s.phase === PHASE.COUNT) {
+    const n = Math.max(0, COUNT_SECONDS - Math.floor(s.phaseTicks / TICK_RATE));
+    if (n !== lastCount) { lastCount = n; $('count').textContent = n || ''; audio.count(n); }
+  } else lastCount = -1;
+  if (was && was.phase === PHASE.COUNT && s.phase === PHASE.PLAY) { audio.count(0); showKeys(); }
+  // the jar and the corner badges
+  if (s.bank !== lastBank) { $('bank').textContent = s.bank; const j = $('jar'); j.classList.remove('pop'); void j.offsetWidth; j.classList.add('pop'); lastBank = s.bank; }
+  const bkey = [0, 1, 2].map((c) => { const q = cast.find((x) => x.char === c); return q ? `${q.id === me ? 'm' : ''}${q.atGoal ? 'g' : ''}${q.online ? '' : 'o'}` : '-'; }).join();
+  if (bkey !== onSnap.bkey) {
+    onSnap.bkey = bkey;
+    $('badges').innerHTML = [0, 1, 2].map((c) => { const q = cast.find((x) => x.char === c); return `<div class="badge${q ? '' : ' away'}${q?.id === me ? ' me' : ''}${q?.atGoal ? ' goal' : ''}" aria-label="${CHARS[c].name}">${tieBadge(c)}<span class="ok">${TICK}</span></div>`; }).join('');
+  }
+}
+function showKeys() { const k = $('keys'); k.classList.remove('gone'); clearTimeout(keysTimer); keysTimer = setTimeout(() => k.classList.add('gone'), 60000); }
+let keysHiding = false;
+function hideKeysSoon() { if (keysHiding) return; keysHiding = true; setTimeout(() => { keysHiding = false; }, 1000); }
+
+// name pills over the men, kept as elements and moved each frame
+const tagEls = new Map();
+function placeTags() {
+  const seen = new Set();
+  game.tagsOn((m, p) => {
+    seen.add(m.id);
+    let el = tagEls.get(m.id);
+    if (!el) { el = document.createElement('div'); el.className = 'tag'; $('tags').appendChild(el); tagEls.set(m.id, el); }
+    if (el.dataset.c !== String(m.char)) { el.dataset.c = String(m.char); el.textContent = CHARS[m.char].name; el.style.background = CHARS[m.char].tie; el.style.color = m.char === 2 ? '#3B2314' : '#fff'; }
+    el.classList.toggle('me', !!m.mine);
+    el.style.left = `${p[0]}px`; el.style.top = `${p[1]}px`;
+  });
+  for (const [id, el] of tagEls) if (!seen.has(id)) { el.remove(); tagEls.delete(id); }
+}
+// the pick cards sit under the three men in the lobby
+function placePicks(w, h) {
+  if (body.classList.contains('portrait') || !renderer.vp) { for (const b of picks.children) b.style.left = ''; return; }
+  const inLobby = S && (S.phase === PHASE.LOBBY || S.phase === PHASE.COUNT);
+  for (const b of picks.children) {
+    const c = Number(b.dataset.c);
+    const p = inLobby ? project(renderer.vp, [LOBBY_X[c], 2.35, 0.4], w, h) : null;
+    b.style.left = `${p ? p[0] : w * (0.25 + c * 0.25)}px`;
+  }
+}
+
+// ---------- layout: the 16:9 game fitted to the screen, with room for buttons or the wardrobe below when upright ----------
+const stage = $('stage');
+function layout() {
+  const vw = innerWidth, vh = innerHeight, portrait = vh > vw * 1.05;
+  body.classList.toggle('portrait', portrait); body.classList.toggle('landscape', !portrait);
+  const pad = 12;
+  let w = vw - pad, h = vh - pad;
+  if (portrait) h = Math.min(h, vh * 0.42);
+  else if (touch && body.classList.contains('play')) { /* the buttons float over the corners */ }
+  w = Math.min(w, h * 16 / 9); h = w * 9 / 16;
+  stage.style.width = `${Math.round(w)}px`; stage.style.height = `${Math.round(h)}px`;
+  document.getElementById('app').style.justifyContent = portrait ? 'flex-start' : 'center';
+  const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.max(64, Math.round((w - 12) * dpr)), ch = Math.max(36, Math.round((h - 12) * dpr));
+  const [rw, rh] = renderSize(cw, ch, 1, deviceClass());
+  if (canvas.width !== rw || canvas.height !== rh) { canvas.width = rw; canvas.height = rh; }
+  const r = stage.getBoundingClientRect();
+  document.documentElement.style.setProperty('--below', `${Math.round(r.bottom)}px`);
+}
+addEventListener('resize', layout); addEventListener('orientationchange', layout);
+layout();
+
+// ---------- messages ----------
+function showMsg(t) { const m = $('msg'); m.textContent = t; m.classList.add('on'); }
+function hideMsg() { $('msg').classList.remove('on'); }
+
+// ---------- the frame ----------
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const input = readInput(dt);
+  inp.endFrame();
+  game.frame(dt, input);
+  if (!S) return;
+  const v = game.view();
+  // dressing up: the camera goes close to this player's man, beside the wardrobe
+  const p = S.players.get(me);
+  if (body.classList.contains('dress') && p && p.char >= 0 && (S.phase === PHASE.LOBBY || S.phase === PHASE.COUNT)) {
+    const portrait = body.classList.contains('portrait'), x = LOBBY_X[p.char] + (portrait ? 0 : 1.25);
+    v.eye = [x, 3.5, portrait ? 4.6 : 4.4]; v.target = [x, 3.05, 0];
+  }
+  renderer.draw(v, canvas.width, canvas.height);
+  const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  placeTags(); placePicks(cw, ch);
+  if (body.classList.contains('play') !== onSnap.playWas) { onSnap.playWas = body.classList.contains('play'); layout(); }
+}
+requestAnimationFrame(frame);
+
+// (on this machine only: a handle for poking at the game from the console)
+if (location.hostname === 'localhost') window.__pk = { game, net, renderer };
