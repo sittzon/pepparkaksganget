@@ -15,6 +15,7 @@ house. Nobody can lose, and nobody finishes until all three are there.
 - **Julgranen**: present stairs, branches, a bouncy pink bauble; each player lights the bauble with their own tie's
   pattern, the star lights and grows a light bridge to the gingerbread house, which is decorated with every sprinkle
   collected.
+- **Camera**: each device follows its own gingerbread man, zoomed in a little and looking ahead of where he runs, never past the level's edges; the lobby and in-between moments show the whole level.
 - **Playing with fewer**: a button or bauble whose tie isn't playing works for anyone / is lit already, and one player
   alone finds the ladder down. Someone joining mid-level floats in to a friend in a bubble.
 

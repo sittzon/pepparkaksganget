@@ -36,6 +36,7 @@ export class Game {
     if (s.phase === PHASE.CLEAR && (!was || was.phase !== PHASE.CLEAR)) this.clearAt = this.t;
   }
   startLevel(s) {
+    this.camSnap = true;
     this.round = s.round; this.body = null; this.bubble = null; this.grabbed.clear(); this.anim.clear();
     this.flagsUp = LEVELS[s.level].flags.map(() => false); this.parts.length = 0; this.cubeX = s.cubeX; this.ladderDrop = 0; this.lid = 0;
   }
@@ -88,7 +89,22 @@ export class Game {
     this.prevViews = this.views;
     this.views = playing ? this.friends() : new Map();
     if (playing) this.play(dt, input);
+    this.follow(dt);
     this.draw(dt);
+  }
+
+  // The camera: the whole level while nobody plays here; once this player's man is in, it follows him, zoomed in a
+  // little, ahead of where he runs, and never past the level's edges
+  follow(dt) {
+    const s = this.S, b = this.body, on = !!b && (s.phase === PHASE.PLAY || s.phase === PHASE.CLEAR);
+    const c = this.cam || (this.cam = { x: W / 2, y: FULL.y, z: 0, lead: 0 });
+    if (this.camSnap && on) { this.camSnap = false; c.x = b.x; c.y = b.y + 1.4; c.lead = 0; }
+    c.z = approach(c.z, on ? 1 : 0, dt * 2.5);
+    if (!on) return;
+    c.lead = approach(c.lead, Math.max(-1, Math.min(1, b.vx / 6)) * 1.6, dt * 1.5);
+    const k = 1 - Math.exp(-dt * 4);
+    c.x += (b.x + c.lead - c.x) * k;
+    c.y += (b.y + 1.4 - c.y) * k * (b.grounded || this.bubble ? 1 : 0.5);   // (in the air it follows up and down gently)
   }
 
   play(dt, input) {
@@ -332,8 +348,17 @@ export class Game {
     const light = { ...look.light, center: [16, 9, -1], half: [24, 20] };
     if (lobby) return { eye: [3, 4.1, 9.2], target: [3, 3.55, 0], fov: 0.6, light, bg: look.bg, line: 0.0022 };
     if (s.phase === PHASE.FINALE) return { eye: [27.5, 13.8, 13], target: [29.6, 12, 0], fov: 0.6, light, bg: look.bg, line: 0.0022 };
-    return { eye: [W / 2, 10.3, 34], target: [W / 2, 9.3, 0], fov: 0.505, light, bg: look.bg, line: 0.0018 };
+    // between the whole level (z 0) and following this player (z 1), kept inside the level
+    const c = this.cam || { x: W / 2, y: FULL.y, z: 0 }, z = c.z * c.z * (3 - 2 * c.z);
+    const half = FULL.half * (1 - z * (1 - ZOOM)), hw = half * 16 / 9;
+    const fov = 2 * Math.atan(half / FULL.dist);
+    const x = lerp(W / 2, Math.max(hw, Math.min(W - hw, c.x)), z);
+    const y = lerp(FULL.y, Math.max(FULL.y - FULL.half + half, Math.min(FULL.y + FULL.half - half, c.y)), z);
+    return { eye: [x, y + FULL.tilt, FULL.dist], target: [x, y, 0], fov, light, bg: look.bg, line: 0.0018 };
   }
 }
 export const LOBBY_X = [1.15, 3, 4.85];
+// the whole level in view (as the design's sketches), and how much of it the following camera shows
+const FULL = { y: 9.05, tilt: 1.05, dist: 34, half: 34 * Math.tan(0.555 / 2) };
+const ZOOM = 0.72;
 export { CLEAR_SECONDS };
