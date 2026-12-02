@@ -3,7 +3,7 @@
 // the gingerbread house). The colours are the sketches'.
 import { X } from './render.js';
 import { star, SPR } from './figures.js';
-import { LEVELS, W, H } from '/shared/levels.js';
+import { LEVELS, W, H, clementineAt, panTops } from '/shared/levels.js';
 import { CHARS, FLAG } from '/shared/protocol.js';
 
 const INK = '#3B2314';
@@ -13,6 +13,7 @@ const Z = 0;   // the players' plane
 export const LOOKS = {
   kitchen: { bg: '#FBEBD2', light: { dir: [-0.45, 0.85, 0.65], col: '#FFF1DC', sky: '#FFF6E8', ground: '#C9925A' } },
   pantry: { bg: '#E8D1AE', light: { dir: [0.4, 0.85, 0.6], col: '#FFEED6', sky: '#FFF1DE', ground: '#B9814C' } },
+  table: { bg: '#F1E4CC', light: { dir: [0.35, 0.9, 0.6], col: '#FFF3DE', sky: '#FFF8EC', ground: '#B8323C' } },
   tree: { bg: '#24324F', light: { dir: [-0.3, 0.8, 0.75], col: '#FFE6B8', sky: '#8FA6D6', ground: '#6B3E2A' } },
 };
 
@@ -24,6 +25,7 @@ export function buildStatic(B, level) {
   const L = LEVELS[level], th = L.theme;
   if (th === 'kitchen') kitchen(B, L);
   else if (th === 'pantry') pantry(B, L);
+  else if (th === 'table') table(B, L);
   else tree(B, L);
   if (L.pig?.cover) cover(B, L.pig);
   for (const f of L.flags) { slab(B, 'cyl', f.x - 0.06, f.x + 0.06, f.y, f.y + 2.4, -0.6, 0.12, '#E3C08B', 0.2); B.add('cyl', new X().t(f.x, f.y + 0.05, -0.6).s(0.7, 0.1, 0.5), '#9C8A78', 0.2); }
@@ -160,6 +162,93 @@ function cover(B, p) {
   }
 }
 
+// ---------- the Christmas table ----------
+function table(B, L) {
+  // wallpaper with stripes, a sideboard, and the floor far below the gap between the tables
+  slab(B, 'cube', -2, W + 2, -6, H + 3, -4.5, 0.2, '#F1E4CC', 0, 0, 0);
+  for (let x = 0.6; x <= W; x += 1.6) slab(B, 'cube', x - 0.12, x + 0.12, -6, H + 3, -4.38, 0.05, '#DCCBA8', 0, 0, 0);
+  slab(B, 'cube', -2, W + 2, -6, -3.6, -1, 8, '#8A5236', 0.2, 0, 0);
+  for (const [x0, x1] of [[0, 15], [21, W]]) {
+    slab(B, 'box', x0 - 0.3, x1 + 0.3, 1.6, 2, -1.6, 4.6, '#B8323C', 0.2);            // the red tablecloth
+    slab(B, 'cube', x0 - 0.25, x1 + 0.25, -0.6, 1.65, 0.65, 0.08, '#B8323C', 0.15, 0, 1);
+    for (let x = x0; x < x1; x += 0.6) B.add('sph', new X().t(x + 0.3, -0.62, 0.7).s(0.5, 0.36, 0.08), '#FFFFFF', 0.2, 0, 0);   // lace
+    for (const lx of [x0 + 1, x1 - 1]) if (lx > 0 && lx < W) slab(B, 'box', lx - 0.35, lx + 0.35, -3.8, -0.6, -1.4, 0.7, '#8A5236', 0.2);
+  }
+  // candles at the back, and a straw goat for decoration
+  for (const x of [2.5, 18, 26]) {
+    B.add('cyl', new X().t(x, 3.4, -3.2).s(0.4, 2.8, 0.4), '#FFFDF4', 0.3);
+    B.add('sph', new X().t(x, 5.05, -3.2).s(0.22, 0.42, 0.22), '#FFC24A', 0.2, 1, 0);
+  }
+  // the rice pudding: a blue-and-white bowl, its rim higher than the pudding
+  const pb = L.solids.find((s) => s.kind === 'porridge'), cx = (pb.x0 + pb.x1) / 2;
+  B.add('cyl', new X().t(cx, 2.72, -0.6).s(pb.x1 - pb.x0 + 0.3, 1.45, 2.8), '#FFFFFF', 0.6);
+  for (let i = 0; i < 6; i++) B.add('sph', new X().t(pb.x0 + 0.5 + i * 0.55, 2.75, 0.82).s(0.28, 0.28, 0.04), '#2456A6', 0.5, 0, 0);
+  B.add('cyl', new X().t(cx, 2.95, -0.6).s(pb.x1 - pb.x0 - 0.1, 0.1, 2.5), '#F4EBDC', 0.3, 0, 0);
+  for (let i = 0; i < 9; i++) B.add('sph', new X().t(pb.x0 + 0.4 + (i * 0.37) % 3, 3.02, -1.5 + (i * 0.71) % 2).s(0.12, 0.04, 0.12), '#A8652F', 0, 0, 0);
+  // saffron buns on a plate
+  B.add('cyl', new X().t(1.4, 2.05, -2.4).s(2.6, 0.1, 1.8), '#FFFFFF', 0.6);
+  for (const [x, z] of [[0.9, -2.5], [1.9, -2.2]]) for (const sd of [-1, 1]) B.add('torus', new X().t(x + sd * 0.22, 2.25, z).s(0.6, 0.6, 0.6), '#F2B33A', 0.4, 0, 0.6);
+  // the glass the ladle rests on
+  const gl = L.solids.find((s) => s.kind === 'glass');
+  B.add('cyl', new X().t((gl.x0 + gl.x1) / 2, (gl.y0 + gl.y1) / 2, 0).s(gl.x1 - gl.x0, gl.y1 - gl.y0, 1), '#CFE6F0', 0.95, 0.15);
+  // the cake stand: a stem behind, a wide plate, a cake at the back
+  const st = L.solids.find((s) => s.kind === 'cakestand'), sx = (st.x0 + st.x1) / 2;
+  B.add('cyl', new X().t(sx, (2 + st.y0) / 2, -1.6).s(0.4, st.y0 - 2, 0.4), '#E8EEF2', 0.9);
+  B.add('cyl', new X().t(sx, 2.15, -1.6).s(1.8, 0.3, 1.8), '#E8EEF2', 0.9);
+  B.add('cyl', new X().t(sx, (st.y0 + st.y1) / 2, -0.6).s(st.x1 - st.x0, st.y1 - st.y0, 2.8), '#E8EEF2', 0.9);
+  B.add('cyl', new X().t(sx + 0.6, st.y1 + 0.6, -1.5).s(2.2, 1.2, 1.2), '#F6D9E2', 0.3);
+  for (let i = 0; i < 5; i++) B.add('sph', new X().t(sx - 0.3 + i * 0.45, st.y1 + 1.25, -1.0).s(0.2), '#C8323C', 0.8);
+  // the tins under the tray, the tray, the ham
+  const tn = L.solids.find((s) => s.kind === 'tins');
+  for (const [y, c] of [[2, '#2456A6'], [4.05, '#C8323C'], [6, '#2F7D4F']]) B.add('cyl', new X().t(29.8, y + 0.95, -1.9).s(3.4, 1.9, 2.4), c, 0.7);
+  slab(B, 'box', tn.x0, tn.x1 + 0.3, tn.y0, tn.y1, -0.7, 2.8, '#C9C2B6', 0.8);
+  B.add('dome', new X().t(31.4, tn.y1 + 0.55, -1.6).s(1.6, 1.1, 1.3), '#E89A8A', 0.4);
+  for (let i = 0; i < 5; i++) B.add('sph', new X().t(30.9 + i * 0.25, tn.y1 + 0.75 + (i % 2) * 0.2, -1.0).s(0.08), '#5A2410', 0.3, 0, 0);
+  // the gravy boat the scale stands on
+  const sc = L.scale;
+  B.add('dome', new X().t(sc.pivot, 2.3, -0.2).s(1.6, 0.8, 1.1), '#FFFFFF', 0.7);
+  B.add('cyl', new X().t(sc.pivot, 2.6, -0.2).s(0.25, 1.2, 0.25), '#C9C2B6', 0.8);
+  cookieJar(B, L.goal);
+}
+function tableMoving(B, L, w) {
+  const t = w.t;
+  // the clementine, rolling
+  const c = L.clementine, cx = clementineAt(c, w.levelT);
+  B.add('sph', new X().t(cx, c.y + c.r, 0).rz(-cx / c.r).s(c.r * 2), '#F28C28', 0.5);
+  B.add('cyl', new X().t(cx, c.y + c.r, 0).rz(-cx / c.r).t(0, c.r, 0).s(0.1, 0.1, 0.1), '#2F7D4F', 0.2, 0, 0);
+  // the ladle: rests bowl-down on the glass; tips the other way for a moment when it throws
+  const cat = L.catapult, [px, py] = cat.glass, k = w.ladleT >= 0 && w.ladleT < 0.6 ? Math.sin(w.ladleT / 0.6 * Math.PI) : 0;
+  const ang = Math.atan2(cat.handle[2] - cat.bowl[2], (cat.handle[0] + cat.handle[1]) / 2 - (cat.bowl[0] + cat.bowl[1]) / 2) * (1 - 1.8 * k);
+  const ld = new X().t(px, py + 0.05, 0).rz(ang);
+  B.add('cap', ld.t(1.1, 0, 0).rz(Math.PI / 2).s(0.18, 2.6, 0.22), '#B9C2C8', 0.9);
+  B.add('dome', ld.t(-1.95, -0.05, 0).rz(Math.PI).s(2.1, 0.55, 1.6), '#B9C2C8', 0.9);
+  // the switches: pink buttons
+  (L.switches || []).forEach((sw, i) => {
+    const down = !!(w.sw && w.sw[i]);
+    B.add('cyl', new X().t(sw.x, sw.y + 0.07, 0).s(1.5, 0.14, 1.0), '#9C8A78', 0.3);
+    B.add('cyl', new X().t(sw.x, sw.y + (down ? 0.18 : 0.32), 0).s(0.95, down ? 0.12 : 0.34, 0.75), '#E25C9A', 0.6, down ? 0.05 : 0.25 + Math.sin(t * 6) * 0.15);
+  });
+  // the candy cane: leaning against the cake stand, then tipped over the gap
+  const br = L.switches[0].bridge, fall = w.drops[0];
+  const ease = fall * fall * (3 - 2 * fall), cane = new X().t(br.x0 + 0.2, br.y1 - 0.2, 0.2).rz((1 - ease) * (Math.PI / 2 + 0.1));
+  const len = br.x1 - br.x0 + 0.2;
+  B.add('cap', cane.t(len / 2, 0, 0).rz(Math.PI / 2).s(0.42, len, 0.6), '#FFFFFF', 0.6);
+  for (let i = 0; i < 12; i++) B.add('cube', cane.t(0.4 + i * 0.5, 0, 0.3).rz(0.6).s(0.13, 0.48, 0.02), '#C8323C', 0.4, 0, 0);
+  B.add('torus', cane.t(len - 0.1, -0.45, 0).s(1.0, 0.6, 1.0).rx(Math.PI / 2), '#C8323C', 0.5);
+  // the licorice ladder from the tray
+  const ld2 = L.switches[1].ladder, drop = w.drops[1];
+  const ll = (ld2.y1 - ld2.y0) * drop + 0.4 * (1 - drop), y1 = ld2.y1 + 0.3, y0 = y1 - ll;
+  for (const sd of [-1, 1]) B.add('cap', new X().t(ld2.x + sd * 0.5, (y0 + y1) / 2, 0.15).s(0.16, ll, 0.16), '#2A1A14', 0.5);
+  for (let y = y1 - 0.5; y > y0 + 0.1; y -= 0.65) B.add('cap', new X().t(ld2.x, y, 0.15).rz(Math.PI / 2).s(0.12, 1.0, 0.12), '#C8323C', 0.4);
+  // the scale's pans on a beam
+  const sc = L.scale, tops = panTops(sc, w.lift), lx = (sc.left[0] + sc.left[1]) / 2, rx = (sc.right[0] + sc.right[1]) / 2;
+  B.add('cyl', new X().t(lx, tops.left - 0.1, 0).s(sc.left[1] - sc.left[0] + 0.2, 0.2, 1.5), '#FFFFFF', 0.7);
+  B.add('cyl', new X().t(rx, tops.right - 0.1, 0).s(sc.right[1] - sc.right[0] + 0.2, 0.2, 1.5), '#FFFFFF', 0.7);
+  const beamY = 3.2 + (tops.right - tops.left) * 0.15;
+  B.add('cap', new X().t(sc.pivot, beamY, -0.2).rz(Math.PI / 2 - Math.atan2(tops.right - tops.left, rx - lx) * 0.5).s(0.14, rx - lx, 0.14), '#C9C2B6', 0.8);
+  for (const [x, y] of [[lx, tops.left], [rx, tops.right]]) B.add('cap', new X().t(x, (y + beamY) / 2, -0.2).s(0.07, Math.abs(beamY - y) + 0.2, 0.07), '#C9C2B6', 0.8, 0, 0);
+}
+
 function present(B, s, c, ribbon) {
   slab(B, 'box', s.x0, s.x1, s.y0, s.y1, -0.3, 2.6, c, 0.3);
   const cx = (s.x0 + s.x1) / 2;
@@ -187,7 +276,8 @@ export function buildDynamic(B, level, w) {
   L.sprinkles.forEach(([x, y], i) => {
     if (w.taken[i]) return;
     const k = new X().t(x, y + Math.sin(t * 3 + i) * 0.08, 0.2).rz(t * 2.2 + i * 1.7).ry(t * 1.3 + i);
-    B.add('cap', k.s(0.13, 0.36, 0.13), SPR[i % SPR.length], 0.7, 0.15, 0.8);
+    if (i === L.almond) B.add('sph', k.s(0.32, 0.5, 0.2), '#F4E6CF', 0.5, 0.25, 0.8);   // the almond in the rice pudding
+    else B.add('cap', k.s(0.13, 0.36, 0.13), SPR[i % SPR.length], 0.7, 0.15, 0.8);
   });
   // checkpoint flags: up once someone has passed
   L.flags.forEach((f, i) => {
@@ -223,6 +313,7 @@ export function buildDynamic(B, level, w) {
     B.add('box', k.s(c.s, c.s, c.s), '#FFFFFF', 0.3);
     for (let i = 0; i < 7; i++) B.add('sph', k.t(((i * 0.37) % 1 - 0.5) * c.s * 0.75, ((i * 0.61) % 1 - 0.5) * c.s * 0.75, c.s / 2).s(0.07, 0.07, 0.02), '#BFAE98', 0, 0, 0);
   }
+  if (L.theme === 'table') tableMoving(B, L, w);
   // each tie's bauble, the star, the light bridge
   if (L.baubles) {
     L.baubles.forEach((b, i) => {

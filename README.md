@@ -17,6 +17,12 @@ house. Nobody can lose, and nobody finishes until all three are there.
 - **Skafferiet**: a marshmallow trampoline, a gingerbread tower (jump on a friend's head and he carries you), a
   coloured button only one tie can press (a different tie each time) that drops the spaghetti ladder, and a sugar
   cube to push into a step.
+- **Julbordet**: the Christmas table at lunch. A friend jumping on the ladle's handle throws whoever stands in its
+  bowl up onto the cake stand, where a button tips the candy cane over the gap between the tables; the gravy-boat scale
+  lifts the one on its right pan by as many friends as stand on its left, and up on the tins a button drops the
+  licorice ladder. The rice pudding is slow to wade through (the almond is in it), and a clementine rolls about. The
+  tomte and the goat have come looking for their pig: with a friend missing, the goat works the ladle and weighs the
+  scale (alone, the tomte helps too).
 - **Julgranen**: present stairs, branches, a bouncy pink bauble; each player lights the bauble with their own tie's
   pattern, the star lights and grows a light bridge to the gingerbread house, which is decorated with every sprinkle
   collected.

@@ -17,6 +17,12 @@
 //   pig       where the gingerbread pig hides: {x, y, z (how far back), peek (-1 | 1: which side he peeks out of),
 //             path: the way he runs there at the start, at: seconds into the level he sets off; found by touching him}
 //   home      the stove where the tomte and the goat stayed: {x, y, z}
+//   soft      (on a solid) slow to run through: the rice pudding
+//   clementine  rolls to and fro along the table and nudges whoever it meets: clementineAt()
+//   catapult  the ladle: whoever stands in its bowl is thrown up at v when a friend lands on the handle
+//   scale     the gravy-boat scale: its right pan rises `rise` for each friend on its left pan (two at most)
+//   switches  buttons anyone can press, each opening a bridge (a solid) or a ladder
+//   helpers   where the tomte and the goat stand, and the goat's spot by the ladle handle
 export const W = 32, H = 18;
 
 const S = (x0, x1, y0, y1, kind, oneWay = false) => ({ x0, x1, y0, y1, kind, oneWay });
@@ -90,6 +96,48 @@ export const LEVELS = [
     hint: [{ until: 'ladder', x: 22.6, y: 13.2 }, { until: 'goal', x: 30.2, y: 17.4 }],
   },
   {
+    // The Christmas table, at lunch. The ladle on a glass throws whoever stands in its bowl up onto the cake stand
+    // when a friend jumps on the handle; up there a button tips the candy cane over the gap between the tables. The
+    // gravy-boat scale lifts the one on its right pan by as many friends as stand on its left; up on the tins a
+    // button drops the licorice ladder for the others. The tomte and the goat have come looking for their pig, and
+    // fill in when a friend is missing.
+    key: 'table', name: 'Julbordet', theme: 'table',
+    spawn: [[1, 2], [2, 2], [3, 2]],
+    solids: [
+      S(0, 15, 0, 2, 'table'), S(21, W, 0, 2, 'table'),
+      { ...S(4, 7.6, 2, 3, 'porridge'), soft: true },
+      S(12.3, 13.3, 2, 4, 'glass'),
+      S(9.8, 11.8, 2.75, 3.1, 'ladlebowl', true),
+      S(13.7, 15, 4.25, 4.6, 'ladlehandle', true),
+      S(7.8, 11.6, 10.7, 11, 'cakestand', true),
+      S(27.6, W, 7.85, 8.2, 'tins', true),
+    ],
+    bounce: [],
+    water: null,
+    killY: -1,
+    sprinkles: [
+      ...arc([1.6, 2.4], [4.4, 3.4], 3, 0.8), ...row(4.8, 6.4, 3.4, 2),
+      ...row(10.2, 11.4, 6.5, 2), ...row(8.4, 11, 11.6, 4),
+      ...row(15.6, 20.4, 2.5, 4),
+      ...row(21.8, 23.2, 3.2, 2), ...arc([25, 6.4], [27.6, 8.8], 3, 0.6),
+      ...row(28.6, 29.6, 8.8, 2),
+      [6.9, 3.35],   // the almond, hidden in the rice pudding
+    ],
+    almond: 22,   // (its index: the last sprinkle)
+    flags: [{ x: 22, y: 2 }],
+    goal: { x0: 29.4, x1: W, y0: 8.2, y1: 12, kind: 'jar', x: 30.7, y: 8.2 },
+    pig: { x: 5.4, y: 3, z: -1.4, peek: 1 },
+    clementine: { x0: 7.9, x1: 9.3, y: 2, r: 0.42, speed: 0.9 },
+    catapult: { bowl: [9.8, 11.8, 3.1], handle: [13.7, 15, 4.6], v: 26, glass: [12.8, 4] },
+    scale: { left: [21.4, 23.6], right: [24.6, 26.8], y: 2.6, rise: 1.6, drop: 0.25, pivot: 24.1 },
+    switches: [
+      { x: 9.2, y: 11, w: 1.2, bridge: S(15, 21, 1.6, 2, 'candycane') },
+      { x: 28.3, y: 8.2, w: 1.0, ladder: { x: 28.2, y0: 2, y1: 8.2 } },
+    ],
+    helpers: { tomte: [29.4, 2, -0.8], goat: [31, 2, -0.9], catapult: [14.3, 2, -0.2] },
+    hint: [{ until: 'sw', i: 0, x: 10.8, y: 4.8 }, { until: 'sw', i: 1, x: 22.5, y: 4.6 }, { until: 'goal', x: 30.7, y: 11.6 }],
+  },
+  {
     key: 'tree', name: 'Julgranen', theme: 'tree',
     spawn: [[0.9, 1.5], [1.9, 1.5], [2.9, 1.5]],
     solids: [
@@ -146,3 +194,9 @@ export function pigHiddenAt(L) {
 }
 // where to touch him: beside his hiding place, on the side he peeks out of
 export const pigSpot = (L) => [L.pig.x + L.pig.peek * 0.9, L.pig.y];
+
+// the clementine: rolls to and fro (from the level's own clock, so every device has it in the same place)
+export function clementineAt(c, t) { return c.x0 + (c.x1 - c.x0) * (0.5 - 0.5 * Math.cos(t * c.speed * Math.PI)); }
+// the scale's pans: their tops for a lift of 0..1 (1 = two friends on the left pan)
+export function panTops(sc, lift) { return { left: sc.y - sc.drop * 2 * lift, right: sc.y + sc.rise * 2 * lift }; }
+export const PAN_LEFT = 201, PAN_RIGHT = 202;   // (what a player standing on a pan reports as `on`)

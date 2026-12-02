@@ -9,7 +9,7 @@
 // confirmed).
 import { Writer } from '../fieldkit/wire/codec.js';
 
-export const VERSION = 2;            // bump when a message changes: an old page is told to reload
+export const VERSION = 3;            // bump when a message changes: an old page is told to reload
 export const TICK_RATE = 20, TICK_MS = 1000 / TICK_RATE, SNAPSHOT_EVERY = 1;
 export const MAX_PLAYERS = 3;
 
@@ -18,7 +18,7 @@ export const C = { HELLO: 1, STATE: 2, ACK: 3, PING: 4, PICK: 5, OUTFIT: 6, READ
 // server -> device (snapshot and delta are framed by fieldkit's SnapshotSession)
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15 };
 // events
-export const E = { JOINED: 1, LEFT: 2, GRAB: 3, PRESS: 4, LIT: 5, STAR: 6, START: 7, CLEAR: 8, PIG: 9 };
+export const E = { JOINED: 1, LEFT: 2, GRAB: 3, PRESS: 4, LIT: 5, STAR: 6, START: 7, CLEAR: 8, PIG: 9, LAUNCH: 10 };
 // what the room is doing
 export const PHASE = { LOBBY: 0, COUNT: 1, PLAY: 2, CLEAR: 3, FINALE: 4 };
 // what a player's gingerbread man is doing
@@ -65,12 +65,15 @@ export const PIG_BONUS = 5;   // sprinkles for finding the pig
 // The snapshot body: the receiving player's id, then the part shared by all (written once a tick):
 //   u8 phase, u8 level, u8 round, u16 ticks in this phase, u16 sprinkles in the jar,
 //   u8 sprinkles in this level, their taken bits, u8 flags, u8 bridge (0..255), pos cube x, u8 button owner,
+//   u8 switches, a byte each (pressed), u8 the scale's lift (0..255),
 //   u8 players, players: u8 id, u8 char, u8 hat, u8 eyes, u8 face, u8 bits (ready, online, at the goal), state
 export function writeCommon(w, room) {
   w.u8(room.phase).u8(room.level).u8(room.round).u16(room.tick - room.phaseAt).u16(room.bank);
   const n = room.taken.length; w.u8(n);
   for (let i = 0; i < n; i += 8) { let b = 0; for (let k = 0; k < 8 && i + k < n; k++) if (room.taken[i + k]) b |= 1 << k; w.u8(b); }
   w.u8(room.flags).u8(Math.round(room.bridge * 255)).pos(room.cubeX).u8(room.owner < 0 ? NOBODY : room.owner);
+  w.u8(room.sw.length); for (const v of room.sw) w.u8(v);
+  w.u8(Math.round(room.lift * 255));
   const ps = [...room.players.values()].filter((p) => p.conn || p.grace);
   w.u8(ps.length);
   for (const p of ps) {
@@ -85,10 +88,12 @@ export function readSnapshot(r) {
   const n = r.u8(), taken = new Array(n).fill(false);
   for (let i = 0; i < n; i += 8) { const b = r.u8(); for (let k = 0; k < 8 && i + k < n; k++) taken[i + k] = !!(b & (1 << k)); }
   const flags = r.u8(), bridge = r.u8() / 255, cubeX = r.pos(), ow = r.u8(), owner = ow === NOBODY ? -1 : ow;
+  const sw = []; for (let k = r.u8(); k > 0; k--) sw.push(r.u8());
+  const lift = r.u8() / 255;
   const players = new Map();
   for (let k = r.u8(); k > 0; k--) {
     const id = r.u8(), ch = r.u8(), hat = r.u8(), eyes = r.u8(), face = r.u8(), bits = r.u8();
     players.set(id, { id, char: ch === NOBODY ? -1 : ch, outfit: { hat, eyes, face }, ready: !!(bits & 1), online: !!(bits & 2), atGoal: !!(bits & 4), ...readState(r) });
   }
-  return { tick, me, phase, level, round, phaseTicks, bank, taken, flags, bridge, cubeX, owner, players };
+  return { tick, me, phase, level, round, phaseTicks, bank, taken, flags, bridge, cubeX, owner, sw, lift, players };
 }

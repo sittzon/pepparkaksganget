@@ -13,7 +13,7 @@ import { randomBytes } from 'node:crypto';
 import { Reader, Writer } from './fieldkit/wire/codec.js';
 import { EventQueue, SnapshotSession, createNetStats } from './fieldkit/server/session.js';
 import { VERSION, MAX_PLAYERS, C, S, E, PHASE, POSE, FLAG, NO_STATE, NOBODY, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, PIG_BONUS, HATS, EYES, FACES, CHARS, readState, writeCommon } from './shared/protocol.js';
-import { LEVELS, pigHiddenAt, pigSpot, PIG_REACH } from './shared/levels.js';
+import { LEVELS, pigHiddenAt, pigSpot, PIG_REACH, PAN_LEFT } from './shared/levels.js';
 import { BODY } from './shared/physics.js';
 
 const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
@@ -21,6 +21,8 @@ const GRACE_MS = 10000;      // a dropped device has this long to come back as t
 const CUBE_SPEED = 2.4;      // units a second while someone pushes
 const BRIDGE_SECONDS = 2;    // the light bridge grows this long
 const LIT = [FLAG.LIT0, FLAG.LIT1, FLAG.LIT2];
+const LIFT_SPEED = 1.2;     // the scale moves this much of its way a second
+const GOAT_WAIT = 1.2;      // alone in the ladle's bowl this long, and the goat jumps on the handle for you
 
 export class Room {
   constructor({ log = () => {} } = {}) {
@@ -29,6 +31,7 @@ export class Room {
     this.events = new EventQueue(256); this.stats = createNetStats(); this.common = new Writer(512);
     this.phase = PHASE.LOBBY; this.phaseAt = 0; this.level = 0; this.round = 0; this.bank = 0;
     this.taken = []; this.flags = 0; this.bridge = 0; this.cubeX = 0; this.owner = -1; this.pantryPlays = 0;
+    this.sw = []; this.lift = 0; this.bowlT = 0; this.goatHop = 0;
   }
 
   // ---------- phases and levels ----------
@@ -40,6 +43,8 @@ export class Room {
     if (i === 0) this.bank = 0;
     this.taken = L.sprinkles.map(() => false);
     this.flags = 0; this.bridge = 0; this.cubeX = L.cube ? L.cube.x : 0;
+    this.sw = (L.switches || []).map(() => 0); this.lift = 0; this.bowlT = 0;
+    for (const p of this.players.values()) p.onHandle = false;
     // the coloured button: a different tie each time the pantry is played, so everyone gets to press it
     this.owner = L.button ? (L.button.owner === 'rotate' ? this.pantryPlays++ % CHARS.length : L.button.owner) : -1;
     for (const p of this.players.values()) { p.atGoal = false; p.state = { ...NO_STATE }; }
@@ -102,6 +107,30 @@ export class Room {
       });
       if (!(this.flags & FLAG.STAR) && L.baubles.every((_, i) => this.flags & LIT[i])) { this.flags |= FLAG.STAR; this.events.push().u8(E.STAR); }
       if (this.flags & FLAG.STAR) this.bridge = Math.min(1, this.bridge + 1 / (BRIDGE_SECONDS * TICK_RATE));
+    }
+    // buttons anyone can press: a bridge tips over, a ladder drops
+    (L.switches || []).forEach((w, i) => {
+      if (this.sw[i]) return;
+      const by = active.find((p) => p.state.grounded && Math.abs(p.state.x - w.x) < w.w / 2 + 0.3 && Math.abs(p.state.y - w.y) < 0.35);
+      if (by) { this.sw[i] = 1; this.events.push().u8(E.PRESS).u8(by.char); }
+    });
+    // the ladle: a friend landing on the handle throws whoever stands in the bowl up (alone, the goat does it)
+    if (L.catapult) {
+      const c = L.catapult, on = (p, [x0, x1, y]) => p.state.grounded && p.state.x > x0 && p.state.x < x1 && Math.abs(p.state.y - y) < 0.12;
+      const inBowl = active.filter((p) => on(p, c.bowl));
+      let launch = false;
+      for (const p of active) { const now = on(p, c.handle); if (now && !p.onHandle) launch = true; p.onHandle = now; }
+      this.bowlT = inBowl.length ? this.bowlT + 1 / TICK_RATE : 0;
+      if (cast.length < 2 && this.bowlT >= GOAT_WAIT) launch = true;
+      if (launch && inBowl.length) { for (const p of inBowl) this.events.push().u8(E.LAUNCH).u8(p.char); this.bowlT = 0; }
+    }
+    // the gravy-boat scale: the right pan rises for each friend (or helper) on the left pan
+    if (L.scale) {
+      const onLeft = (p, n = 0) => n < 4 && (p.state.on === PAN_LEFT || (p.state.on && this.players.get(p.state.on) && onLeft(this.players.get(p.state.on), n + 1)));
+      const helpers = (cast.length < 3 ? 1 : 0) + (cast.length < 2 ? 1 : 0);   // the goat, and alone the tomte too
+      const want = Math.min(2, active.filter((p) => onLeft(p)).length + helpers) / 2;
+      const step = LIFT_SPEED / TICK_RATE;
+      this.lift = this.lift < want ? Math.min(want, this.lift + step) : Math.max(want, this.lift - step);
     }
     // the gingerbread pig, hiding: whoever touches him finds him (once he's got there), and he brings sprinkles
     if (L.pig && !(this.flags & FLAG.PIG) && this.seconds() >= pigHiddenAt(L)) {

@@ -106,13 +106,13 @@ test('the pantry: the last shelf needs the sugar cube pushed to the end (or a to
 });
 
 test('the tree: the house needs the light bridge; the branches go up one by one', () => {
-  const L = LEVELS[2];
-  assert.notEqual(bestLanding(1, 22.2, 9.8, worldFor(2)).x > 28.6, true, 'no jumping the gap');
-  const b = newBody(1, 22.2, 9.8), w = worldFor(2, { bridge: 1 });
+  const TREE = LEVELS.findIndex((l) => l.key === 'tree'), L = LEVELS[TREE];
+  assert.notEqual(bestLanding(1, 22.2, 9.8, worldFor(TREE)).x > 28.6, true, 'no jumping the gap');
+  const b = newBody(1, 22.2, 9.8), w = worldFor(TREE, { bridge: 1 });
   run(b, w, () => ({ dir: 1 }), 1.6);
   assert.ok(b.x > L.goal.x0 && b.y === L.goal.y, `walked to ${b.x.toFixed(1)}, ${b.y}`);
   const steps = [[4.6, 3.5], [7.3, 5.5], [14.8, 7.4], [16.3, 9.8], [16.1, 12.4], [17.6, 14.8]];
-  const w2 = worldFor(2);
+  const w2 = worldFor(TREE);
   for (let i = 0; i < steps.length - 1; i++) {
     const [x, y] = steps[i], [nx, ny] = steps[i + 1];
     const d = Math.sign(nx - x) || 1, b2 = newBody(0, x, y); run(b2, w2, () => ({}), 0.05);
@@ -132,4 +132,29 @@ test("the pig's hiding places can be reached", async () => {
     const [x, y] = pigSpot(L);
     assert.ok(L.solids.some((s) => x > s.x0 && x < s.x1 && Math.abs(s.y1 - y) < 0.01), `level ${i}: the pig's spot is on a top`);
   });
+});
+
+test('the Christmas table: the ladle and the scale are needed, and work', () => {
+  const T = LEVELS.findIndex((l) => l.key === 'table'), L = LEVELS[T], cat = L.catapult;
+  const stand = L.solids.find((s) => s.kind === 'cakestand'), tins = L.solids.find((s) => s.kind === 'tins');
+  // nobody jumps onto the cake stand, not even from the handle
+  for (const ch of [0, 1, 2]) { let top = 0; const b = newBody(ch, 14.4, cat.handle[2]), w = worldFor(T); run(b, w, () => ({}), 0.05); for (let i = 0; i < 200; i++) { stepBody(b, { jump: true, jumpPressed: i === 0 }, DT, w); top = Math.max(top, b.y); } assert.ok(top + 1.6 < stand.y1, `${ch} reached ${top.toFixed(1)}`); }
+  // thrown from the bowl, he lands on it
+  const b = newBody(1, 10.8, cat.bowl[2]), w = worldFor(T); run(b, w, () => ({}), 0.05);
+  b.vy = cat.v; b.grounded = false; run(b, w, () => ({}), 2.5);
+  assert.equal(b.y, stand.y1);
+  // the gap needs the candy cane
+  const g = newBody(0, 14.6, 2); run(g, worldFor(T), (i) => ({ jump: i < 60, jumpPressed: i === 0, dir: 1 }), 1.5);
+  assert.ok(g.y < 0, 'falls in the gap');
+  const g2 = newBody(0, 14.6, 2); run(g2, worldFor(T, { sw: [1, 0] }), () => ({ dir: 1 }), 1.5);
+  assert.equal(g2.y, 2);
+  // the scale: from the right pan, the tins only with two friends on the left
+  for (const [lift, ok] of [[0.5, false], [1, true]]) {
+    const w2 = worldFor(T, { lift }), top = w2.carriers.find((c) => c.id === 202).top;
+    assert.equal(bestLanding(2, 26.4, top, w2).y === tins.y1, ok, `lift ${lift}`);
+  }
+  // the rice pudding is slow
+  const p = newBody(0, 4.4, 3), q = newBody(0, 1, 2), wp = worldFor(T);
+  run(p, wp, () => ({ dir: 1 }), 0.4); run(q, wp, () => ({ dir: 1 }), 0.4);
+  assert.ok(p.x - 4.4 < (q.x - 1) * 0.7, 'slower in the pudding');
 });

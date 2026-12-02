@@ -13,6 +13,7 @@ import { sendJson, requestPath, lanAddresses, fromLoopback } from './fieldkit/se
 import { attachWebSockets } from './fieldkit/server/sockets.js';
 import { startLoop } from './fieldkit/server/loop.js';
 import { Room } from './room.js';
+import { LEVELS } from './shared/levels.js';
 import { TICK_RATE, MAX_PLAYERS, PHASE } from './shared/protocol.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ENGINE = join(HERE, 'fieldkit');
@@ -40,10 +41,10 @@ export function createGameServer({ port = 8080, host = '0.0.0.0', dev = false, p
     // where the other devices on the home network open the game, and how many are in
     // (in a container the server only sees its own network: PUBLIC_URL is the address the other devices use)
     if (pathname === '/api/lan') return sendJson(res, 200, { addresses: [...(publicUrl ? [publicUrl] : []), ...lanAddresses(server.address().port).map((a) => a.url)], players: room.players.size });
-    // development only, from this machine: jump straight to a level (0-2) or the finale (3)
+    // development only, from this machine: jump straight to a level, or the finale (one past the last level)
     if (dev && pathname === '/api/dev/level' && fromLoopback(req)) {
       const n = Number(new URL(req.url, 'http://x').searchParams.get('n')) | 0;
-      if (n >= 3) room.setPhase(PHASE.FINALE); else room.startLevel(Math.max(0, n));
+      if (n >= LEVELS.length) room.setPhase(PHASE.FINALE); else room.startLevel(Math.max(0, n));
       return sendJson(res, 200, { level: n });
     }
     statics.serve(req, res, pathname);

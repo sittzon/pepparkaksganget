@@ -7,6 +7,7 @@ import { Room } from '../room.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { VERSION, C, S, PHASE, POSE, FLAG, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, helloMessage, pickMessage, readyMessage, grabMessage, stateMessage, againMessage, outfitMessage } from '../shared/protocol.js';
 import { LEVELS } from '../shared/levels.js';
+const TREE = LEVELS.findIndex((l) => l.key === 'tree'), TABLE = LEVELS.findIndex((l) => l.key === 'table');
 
 class FakeConn {
   constructor() { this.h = {}; this.sent = []; this.open = true; this.bufferedAmount = 0; }
@@ -104,8 +105,8 @@ test('alone in the pantry, the ladder is down already', () => {
 test('the tree: each lights his own bauble, then the star and the bridge; absent ties are lit already', () => {
   const room = new Room();
   const [a, b] = start(room, [0, 2]);
-  room.startLevel(2); ticks(room, 1);
-  const L = LEVELS[2];
+  room.startLevel(TREE); ticks(room, 1);
+  const L = LEVELS[TREE];
   assert.ok(room.flags & FLAG.LIT1, "Ingefära isn't playing: his is lit");
   const kb = L.baubles[0], nb = L.baubles[2];
   at(b, room.round, kb.x, kb.y - 0.6); ticks(room, 2);
@@ -143,5 +144,40 @@ test('the pig: found by touching him once he is hidden, worth bonus sprinkles, f
   assert.equal(room.bank, PIG_BONUS);
   at(b, room.round, sx, sy); ticks(room, 2);
   assert.equal(room.bank, PIG_BONUS);
-  for (const i of [1, 2]) { room.startLevel(i); assert.ok(!(room.flags & FLAG.PIG), 'hiding again in the next level'); }
+  for (const i of [1, 2, 3]) { room.startLevel(i); assert.ok(!(room.flags & FLAG.PIG), 'hiding again in the next level'); }
+});
+
+test('the Christmas table: the ladle throws, buttons tip the candy cane and drop the ladder, the scale lifts', async () => {
+  const { PAN_LEFT, PAN_RIGHT } = await import('../shared/levels.js');
+  const room = new Room();
+  const [a, b, c] = start(room, [0, 1, 2]);
+  room.startLevel(TABLE); ticks(room, 1);
+  const L = LEVELS[TABLE], cat = L.catapult;
+  const launched = () => b.c.sent.some((m) => { if (m[0] !== S.EVENTS) return false; const r = new Reader(m); r.u8(); r.u32(); for (let n = r.u16(); n > 0; n--) { const k = r.u8(); const ch = r.u8(); if (k === 10 && ch === 1) return true; } return false; });
+  at(b, room.round, (cat.bowl[0] + cat.bowl[1]) / 2, cat.bowl[2]); ticks(room, 2);
+  at(a, room.round, 14.3, 2); ticks(room, 1);
+  assert.ok(!launched(), 'nobody on the handle yet');
+  at(a, room.round, 14.3, cat.handle[2]); ticks(room, 2);
+  assert.ok(launched(), 'landing on the handle throws the one in the bowl');
+  // the button on the cake stand tips the candy cane
+  const w0 = L.switches[0]; at(b, room.round, w0.x, w0.y); ticks(room, 2);
+  assert.equal(room.sw[0], 1);
+  // the scale: one on the left pan lifts halfway, two all the way
+  at(a, room.round, 22.5, L.scale.y, { on: PAN_LEFT }); at(c, room.round, 25.7, L.scale.y, { on: PAN_RIGHT }); ticks(room, 2 * TICK_RATE);
+  assert.equal(room.lift, 0.5);
+  at(b, room.round, 22.9, L.scale.y, { on: PAN_LEFT }); ticks(room, 2 * TICK_RATE);
+  assert.equal(room.lift, 1);
+  const w1 = L.switches[1]; at(c, room.round, w1.x, w1.y); ticks(room, 2);
+  assert.equal(room.sw[1], 1);
+});
+
+test('the Christmas table with fewer: the goat weighs the scale and works the ladle', async () => {
+  const room = new Room();
+  const [a] = start(room, [2]);
+  room.startLevel(TABLE); ticks(room, 2 * TICK_RATE);
+  assert.equal(room.lift, 1, 'alone: the goat and the tomte on the left pan');
+  const cat = LEVELS[TABLE].catapult;
+  at(a, room.round, (cat.bowl[0] + cat.bowl[1]) / 2, cat.bowl[2]);
+  const n = a.c.sent.length; ticks(room, 2 * TICK_RATE);
+  assert.ok(a.c.sent.slice(n).some((m) => m[0] === S.EVENTS), 'the goat jumps on the handle');
 });
