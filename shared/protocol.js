@@ -9,7 +9,7 @@
 // confirmed).
 import { Writer } from '../fieldkit/wire/codec.js';
 
-export const VERSION = 3;            // bump when a message changes: an old page is told to reload
+export const VERSION = 4;            // bump when a message changes: an old page is told to reload
 export const TICK_RATE = 20, TICK_MS = 1000 / TICK_RATE, SNAPSHOT_EVERY = 1;
 export const MAX_PLAYERS = 3;
 

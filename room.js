@@ -13,10 +13,11 @@ import { randomBytes } from 'node:crypto';
 import { Reader, Writer } from './fieldkit/wire/codec.js';
 import { EventQueue, SnapshotSession, createNetStats } from './fieldkit/server/session.js';
 import { VERSION, MAX_PLAYERS, C, S, E, PHASE, POSE, FLAG, NO_STATE, NOBODY, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, PIG_BONUS, HATS, EYES, FACES, CHARS, readState, writeCommon } from './shared/protocol.js';
-import { LEVELS, pigHiddenAt, pigSpot, PIG_REACH, PAN_LEFT, candlesLit } from './shared/levels.js';
+import { W, LEVELS, pigHiddenAt, pigSpot, PIG_REACH, PAN_LEFT, candlesLit, HOUSE, houseDone } from './shared/levels.js';
 import { BODY } from './shared/physics.js';
 
 const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
+const houseStart = (H) => { const sw = new Array(HOUSE.SIZE).fill(0); sw[HOUSE.CANE_X] = Math.round(H.cane.x * 8); return sw; };
 const GRACE_MS = 10000;      // a dropped device has this long to come back as the same player
 const CUBE_SPEED = 2.4;      // units a second while someone pushes
 const BRIDGE_SECONDS = 2;    // the light bridge grows this long
@@ -43,7 +44,7 @@ export class Room {
     if (i === 0) this.bank = 0;
     this.taken = L.sprinkles.map(() => false);
     this.flags = 0; this.bridge = 0; this.cubeX = L.cube ? L.cube.x : 0;
-    this.sw = (L.switches || []).map(() => 0); this.lift = 0; this.bowlT = 0;
+    this.sw = L.house ? houseStart(L.house) : (L.switches || []).map(() => 0); this.lift = 0; this.bowlT = 0;
     for (const p of this.players.values()) p.onHandle = false;
     // the coloured button: a different tie each time the pantry is played, so everyone gets to press it
     this.owner = L.button ? (L.button.owner === 'rotate' ? this.pantryPlays++ % CHARS.length : L.button.owner) : -1;
@@ -152,6 +153,7 @@ export class Room {
       const step = LIFT_SPEED / TICK_RATE;
       this.lift = this.lift < want ? Math.min(want, this.lift + step) : Math.max(want, this.lift - step);
     }
+    if (L.house) this.house(L.house, active, present, cast, near);
     // the gingerbread pig, hiding: whoever touches him finds him (once he's got there), and he brings sprinkles
     if (L.pig && !(this.flags & FLAG.PIG) && this.seconds() >= pigHiddenAt(L)) {
       const [px, py] = pigSpot(L), by = active.find((p) => near(p, px, py + 0.4, PIG_REACH));
@@ -160,11 +162,46 @@ export class Room {
     // the goal: everyone who plays, standing in it
     const g = L.goal;
     for (const p of this.players.values()) p.atGoal = active.includes(p) && p.state.x > g.x0 && p.state.x < g.x1 && p.state.y > g.y0 - 0.1 && p.state.y < g.y1;
-    if (cast.length && cast.every((p) => p.atGoal)) {
+    if (cast.length && cast.every((p) => p.atGoal) && (!L.house || this.flags & FLAG.STAR)) {
       this.flags |= FLAG.OPEN;
       this.events.push().u8(E.CLEAR).u8(this.level);
       this.setPhase(PHASE.CLEAR);
     }
+  }
+
+  // the gingerbread house: gumdrops carried to the roof, windows lit, the candy cane carried to the door by two
+  house(H, active, present, cast, near) {
+    const sw = this.sw, ownerOf = (tie) => active.find((p) => p.char === tie);
+    H.windows.forEach((w, i) => {
+      if (sw[HOUSE.WIN + i]) return;
+      const p = ownerOf(w.tie);
+      if (!present.has(w.tie) || (p && near(p, w.x, w.y, 1.1))) { sw[HOUSE.WIN + i] = 1; if (p) this.events.push().u8(E.LIT).u8(i); }
+    });
+    H.gums.forEach((g, i) => {
+      const k = HOUSE.GUM + i, st = sw[k], p = ownerOf(g.tie);
+      if (st === HOUSE.PLACED) return;
+      if (!present.has(g.tie)) { sw[k] = HOUSE.PLACED; return; }   // (the tomte put it there)
+      if (st === 0 && p && p.state.pose === POSE.PLAY && near(p, g.home[0], g.home[1] + 0.4, 1.0)) { sw[k] = HOUSE.CARRIED; this.events.push().u8(E.PRESS).u8(g.tie); }
+      else if (st === HOUSE.CARRIED) {
+        if (!p || p.state.pose !== POSE.PLAY) sw[k] = 0;   // a bubble: the gumdrop rolls home
+        else if (near(p, g.spot[0], g.spot[1] + 0.4, 1.0)) { sw[k] = HOUSE.PLACED; this.events.push().u8(E.LIT).u8(i); }
+      }
+    });
+    // the candy cane: one friend at each end and it goes where they go; alone, the tomte holds the other end
+    const c = H.cane;
+    if (!sw[HOUSE.CANE_DONE]) {
+      let x = sw[HOUSE.CANE_X] / 8;
+      const ends = [x - c.len / 2, x + c.len / 2], grip = (p, e) => p.state.grounded && Math.abs(p.state.y - c.y) < 0.4 && Math.abs(p.state.x - e) < 1.0;
+      const at = ends.map((e) => active.filter((p) => grip(p, e)).sort((a, b) => Math.abs(a.state.x - e) - Math.abs(b.state.x - e))[0] || null);
+      if (at[0] && at[1] && at[0] === at[1]) at[Math.abs(at[0].state.x - ends[0]) < Math.abs(at[0].state.x - ends[1]) ? 1 : 0] = null;
+      if (at[0] && at[1]) x = (at[0].state.x + at[1].state.x) / 2;
+      else if (cast.length < 2 && (at[0] || at[1])) { const p = at[0] || at[1]; x = p.state.x + (at[0] ? c.len / 2 : -c.len / 2); }
+      x = Math.max(c.len / 2, Math.min(W - c.len / 2, x));
+      sw[HOUSE.CANE_HOLD] = (at[0] ? 1 << at[0].char : 0) | (at[1] ? 1 << at[1].char : 0);
+      if (Math.abs(x - c.target) < 0.6) { x = c.target; sw[HOUSE.CANE_DONE] = 1; sw[HOUSE.CANE_HOLD] = 0; this.events.push().u8(E.PRESS).u8(NOBODY); }
+      sw[HOUSE.CANE_X] = Math.round(x * 8);
+    }
+    if (!(this.flags & FLAG.STAR) && houseDone(sw)) { this.flags |= FLAG.STAR; this.events.push().u8(E.STAR); }   // the house lights up, the door opens
   }
 
   update() {

@@ -32,6 +32,11 @@ house. Nobody can lose, and nobody finishes until all three are there.
   pattern, the star lights and grows a light bridge to the gingerbread house, which is decorated with every sprinkle
   collected.
 - **Camera**: each device follows its own gingerbread man, zoomed in a little and looking ahead of where he runs, never past the level's edges; the lobby and in-between moments show the whole level.
+- **Pepparkakshuset**: Christmas Eve at the gingerbread house, dark and bare. Each friend carries the gumdrop in his
+  tie's colour on his head up the stepped candy roof to his own spot and lights his own window; two carry the big
+  candy cane to the door together (it only moves while one holds each end) where it becomes a lamp post. Then the
+  house lights up, the door opens, and all six are home: the three friends, the tomte, the goat and the pig. Alone,
+  the tomte holds the cane's other end.
 - **Playing with fewer**: a button or bauble whose tie isn't playing works for anyone / is lit already, and one player
   alone finds the ladder down. Someone joining mid-level floats in to a friend in a bubble.
 

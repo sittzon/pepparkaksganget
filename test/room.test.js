@@ -118,7 +118,8 @@ test('the tree: each lights his own bauble, then the star and the bridge; absent
   at(a, room.round, L.goal.x, L.goal.y); at(b, room.round, L.goal.x + 0.8, L.goal.y); ticks(room, 2);
   assert.equal(room.phase, PHASE.CLEAR);
   ticks(room, CLEAR_SECONDS * TICK_RATE + 1);
-  assert.equal(room.phase, PHASE.FINALE);
+  assert.equal(room.level, LEVELS.findIndex((l) => l.key === 'house'), 'on to the gingerbread house');
+  room.setPhase(PHASE.FINALE);
   a.c.msg(againMessage()); ticks(room, 1);
   assert.equal(room.phase, PHASE.LOBBY);
 });
@@ -144,7 +145,7 @@ test('the pig: found by touching him once he is hidden, worth bonus sprinkles, f
   assert.equal(room.bank, PIG_BONUS);
   at(b, room.round, sx, sy); ticks(room, 2);
   assert.equal(room.bank, PIG_BONUS);
-  for (const i of [1, 2, 3]) { room.startLevel(i); assert.ok(!(room.flags & FLAG.PIG), 'hiding again in the next level'); }
+  for (const i of [1, 2, 3, 4, 5]) { room.startLevel(i); assert.ok(!(room.flags & FLAG.PIG), 'hiding again in the next level'); }
 });
 
 test('the Christmas table: the ladle throws, buttons tip the candy cane and drop the ladder, the scale lifts', async () => {
@@ -215,4 +216,55 @@ test('the window sill alone: the goat holds the first switch, the tomte lights t
   ticks(room, 1);
   assert.equal(room.sw[top], 1);
   assert.ok(room.flags & FLAG.STAR);
+});
+
+test('the gingerbread house: gumdrops carried to the roof, windows lit, the cane carried by two, then the door', async () => {
+  const { HOUSE } = await import('../shared/levels.js');
+  const HI = LEVELS.findIndex((l) => l.key === 'house'), L = LEVELS[HI], H = L.house;
+  const room = new Room();
+  const ps = start(room, [0, 1, 2]);
+  room.startLevel(HI); ticks(room, 1);
+  // Kanel's gumdrop: not Nejlika's to pick up; Kanel picks it up and takes it to his spot
+  const g = H.gums[0];
+  at(ps[2], room.round, g.home[0], g.home[1]); ticks(room, 1);
+  assert.equal(room.sw[HOUSE.GUM], 0);
+  at(ps[0], room.round, g.home[0], g.home[1]); ticks(room, 1);
+  assert.equal(room.sw[HOUSE.GUM], HOUSE.CARRIED);
+  at(ps[0], room.round, 3, 2, { pose: POSE.BUBBLE }); ticks(room, 1);
+  assert.equal(room.sw[HOUSE.GUM], 0, 'a bubble drops it');
+  at(ps[0], room.round, g.home[0], g.home[1]); ticks(room, 1);
+  at(ps[0], room.round, g.spot[0], g.spot[1]); ticks(room, 1);
+  assert.equal(room.sw[HOUSE.GUM], HOUSE.PLACED);
+  // the cane: one alone can't move it; one at each end walking together can
+  const c = H.cane, x0 = c.x;
+  at(ps[1], room.round, x0 + c.len / 2, 2); ticks(room, 1);
+  at(ps[1], room.round, x0 + c.len / 2 + 0.8, 2); ticks(room, 1);
+  assert.equal(room.sw[HOUSE.CANE_X] / 8, x0, 'not alone');
+  at(ps[2], room.round, 28, 2);   // (out of the way)
+  let l = x0 - c.len / 2, r = x0 + c.len / 2;
+  for (let i = 0; i < 60 && !room.sw[HOUSE.CANE_DONE]; i++) { at(ps[0], room.round, l, 2); at(ps[1], room.round, r, 2); room.update(); l += 0.25; r += 0.25; }
+  assert.equal(room.sw[HOUSE.CANE_DONE], 1);
+  // the rest, then everyone at the door
+  H.gums.slice(1).forEach((gg) => { const p = ps[gg.tie]; at(p, room.round, gg.home[0], gg.home[1]); ticks(room, 1); at(p, room.round, gg.spot[0], gg.spot[1]); ticks(room, 1); });
+  const door = L.goal;
+  ps.forEach((p, i) => at(p, room.round, door.x - 0.8 + i * 0.8, door.y)); ticks(room, 2);
+  assert.equal(room.phase, PHASE.PLAY, 'the windows are still dark');
+  H.windows.forEach((w) => { at(ps[w.tie], room.round, w.x, w.y - 0.8); ticks(room, 1); });
+  assert.ok(room.flags & FLAG.STAR, 'the house lights up');
+  ps.forEach((p, i) => at(p, room.round, door.x - 0.8 + i * 0.8, door.y)); ticks(room, 2);
+  assert.equal(room.phase, PHASE.CLEAR);
+  ticks(room, CLEAR_SECONDS * TICK_RATE + 1);
+  assert.equal(room.phase, PHASE.FINALE);
+});
+
+test('the gingerbread house alone: the tomte holds the cane, the others are done already', async () => {
+  const { HOUSE } = await import('../shared/levels.js');
+  const HI = LEVELS.findIndex((l) => l.key === 'house'), H = LEVELS[HI].house;
+  const room = new Room();
+  const [a] = start(room, [1]);
+  room.startLevel(HI); ticks(room, 1);
+  assert.equal(room.sw[HOUSE.GUM], HOUSE.PLACED); assert.equal(room.sw[HOUSE.WIN + 2], 1);
+  let x = H.cane.x + H.cane.len / 2;
+  for (let i = 0; i < 200 && !room.sw[HOUSE.CANE_DONE]; i++) { at(a, room.round, x, 2); room.update(); x = Math.min(x + 0.25, room.sw[HOUSE.CANE_X] / 8 + H.cane.len / 2 + 0.6); }
+  assert.equal(room.sw[HOUSE.CANE_DONE], 1);
 });

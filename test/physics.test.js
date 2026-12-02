@@ -187,3 +187,17 @@ test('the window sill: the walkway, the candlestick and the window', () => {
   const d = newBody(0, 29.8, 2); run(d, worldFor(WIN, { sw: lit }), () => ({ dir: 1 }), 1);
   assert.ok(d.x > L.goal.x0, 'open');
 });
+
+test('the gingerbread house: up the roof step by step, the windows and the spots stand on tops', () => {
+  const HI = LEVELS.findIndex((l) => l.key === 'house'), L = LEVELS[HI], w = worldFor(HI);
+  const path = [[6, 4.4], [7.7, 6.6], [9.6, 8.6], [11.6, 10.6], [13.6, 12.6], [15.4, 14.2]];
+  for (let i = 0; i < path.length - 1; i++) {
+    const [x, y] = path[i], [nx, ny] = path[i + 1], b = newBody(1, x, y); run(b, w, () => ({}), 0.05);
+    let landed = false;
+    for (let k = 0; k < 240; k++) { stepBody(b, { jump: !landed, jumpPressed: k === 0, dir: landed || k < 30 ? 0 : Math.sign(nx - x) }, DT, w); if (k > 10 && b.grounded) landed = true; }
+    assert.equal(b.y, ny, `from (${x}, ${y}) landed at (${b.x.toFixed(1)}, ${b.y})`);
+  }
+  const top = (x, y) => L.solids.some((s) => x > s.x0 && x < s.x1 && Math.abs(s.y1 - y) < 0.01);
+  for (const g of L.house.gums) assert.ok(top(...g.spot) && top(...g.home), 'gumdrop home and spot');
+  for (const win of L.house.windows) assert.ok(L.solids.some((s) => s.kind === 'windowsill' && win.x > s.x0 && win.x < s.x1 && win.y - s.y1 < 1.1), 'a sill under each window');
+});

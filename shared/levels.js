@@ -24,6 +24,8 @@
 //   switches  buttons anyone can press, each opening a bridge (a solid) or a ladder; `hold`: only while someone
 //             stands on it (opening `opens[key]` while any switch with that key is held); `candle`: lit by touching
 //   pane      a solid (the inner window) that goes once every candle is lit
+//   house     the gingerbread house: windows (lit by touching, each by its own tie), gums (a gumdrop per tie, carried
+//             on the head from home to its spot on the roof), the candy cane (carried by two to its target)
 //   helpers   where the tomte and the goat stand, the goat's spot by the ladle handle; alone, the switch the goat
 //             holds (`hold`) and the candle the tomte lights (`light`)
 export const W = 32, H = 18;
@@ -210,6 +212,41 @@ export const LEVELS = [
     bridge: { x0: 22.5, x1: 28.5, y: 9.8 },
     hint: [{ until: 'bauble' }, { until: 'bridge', x: 20.2, y: 17.4 }, { until: 'goal', x: 30.3, y: 13.8 }],
   },
+  {
+    // Christmas Eve, at the gingerbread house: dark and bare. Each friend carries the gumdrop in his tie's colour on
+    // his head up the stepped roof to his own spot, and lights his own window; two carry the big candy cane to the
+    // door together (it only moves while one holds each end). Then the house lights up and the door opens. Alone, the
+    // tomte holds the cane's other end; a tie nobody plays has its gumdrop and window done already.
+    key: 'house', name: 'Pepparkakshuset', theme: 'house',
+    spawn: [[1, 2], [2, 2], [3, 2]],
+    solids: [
+      S(0, W, 0, 2, 'tray'),
+      S(5, 7, 4.1, 4.4, 'lollipop', true), S(6.8, 8.6, 6.3, 6.6, 'lollipop', true),
+      S(10.2, 12, 4.1, 4.4, 'windowsill', true), S(20, 21.8, 4.1, 4.4, 'windowsill', true),
+      S(8.4, 12, 8.25, 8.6, 'roof', true), S(10.6, 14, 10.25, 10.6, 'roof', true), S(12.6, 15, 12.25, 12.6, 'roof', true),
+      S(14.6, 17.4, 13.85, 14.2, 'roof', true),
+      S(17, 19.4, 12.25, 12.6, 'roof', true), S(18, 21.4, 10.25, 10.6, 'roof', true), S(20, 23.6, 8.25, 8.6, 'roof', true),
+      S(15.2, 16.8, 10.25, 10.6, 'windowsill', true),
+    ],
+    bounce: [{ x0: 26, x1: 28.2, y: 2.6, v: 21, kind: 'marshmallow' }],
+    water: null,
+    killY: -1,
+    sprinkles: [
+      ...row(4.6, 6.6, 2.5, 3), ...row(5.4, 6.6, 5, 2), ...row(7.2, 8.2, 7.2, 2),
+      ...row(9, 11.4, 9.2, 3), ...row(20.6, 23, 9.2, 3), ...row(15.4, 16.6, 14.8, 2),
+      ...arc([25.8, 3.4], [23.2, 9.2], 3, 1.4), ...row(18.6, 24, 2.5, 4),
+    ],
+    flags: [],
+    goal: { x0: 14.6, x1: 17.4, y0: 2, y1: 5.5, kind: 'door', x: 16, y: 2 },
+    pig: { x: 16.8, y: 2, z: -1.4, peek: 1 },
+    house: {
+      windows: [{ tie: 0, x: 11.1, y: 5.4 }, { tie: 1, x: 20.9, y: 5.4 }, { tie: 2, x: 16, y: 11.4 }],
+      gums: [{ tie: 0, home: [8.8, 2], spot: [9.8, 8.6] }, { tie: 1, home: [24, 2], spot: [22.2, 8.6] }, { tie: 2, home: [30.6, 2], spot: [16, 14.2] }],
+      cane: { x: 5.5, y: 2, len: 3, target: 13.3 },
+    },
+    helpers: { tomte: [12.6, 2, -1.2], goat: [19, 2, -1.3] },
+    hint: [{ until: 'gum' }, { until: 'window' }, { until: 'cane' }, { until: 'goal', x: 16, y: 6.2 }],
+  },
 ];
 
 // The pig's way to his hiding place (the kitchen: from the stove along the oven to the window sill), shared so the
@@ -246,3 +283,8 @@ export const PAN_LEFT = 201, PAN_RIGHT = 202;   // (what a player standing on a 
 
 // every candle lit (the window sill: then the window opens)
 export const candlesLit = (L, sw) => !!L.switches && L.switches.every((w, i) => !w.candle || (sw && sw[i]));
+
+// The house's state is in the room's switch bytes: the three windows (lit), the three gumdrops (0 at home, 1 carried,
+// 255 in its spot), the candy cane's place (x * 8), who holds it (a bit per tie) and whether it stands by the door.
+export const HOUSE = { WIN: 0, GUM: 3, CANE_X: 6, CANE_HOLD: 7, CANE_DONE: 8, SIZE: 9, CARRIED: 1, PLACED: 255 };
+export const houseDone = (sw) => sw.length >= HOUSE.SIZE && [0, 1, 2].every((i) => sw[HOUSE.WIN + i] && sw[HOUSE.GUM + i] === HOUSE.PLACED) && !!sw[HOUSE.CANE_DONE];

@@ -9,7 +9,7 @@ import { Batch, X, project } from './render.js';
 import { drawMan, headTop, BUILDS } from './figures.js';
 import { drawTomte, drawGoat, drawPig } from './npcs.js';
 import { buildStatic, buildDynamic, LOOKS } from './scene.js';
-import { LEVELS, W, H, pigAt, pigHiddenAt, pigSpot, panTops } from '/shared/levels.js';
+import { LEVELS, W, H, pigAt, pigHiddenAt, pigSpot, panTops, HOUSE } from '/shared/levels.js';
 import { newBody, stepBody, worldFor, BODY } from '/shared/physics.js';
 import { PHASE, POSE, FLAG, CHARS, CLEAR_SECONDS, TICK_RATE } from '/shared/protocol.js';
 
@@ -129,6 +129,7 @@ export class Game {
     if (this.ladleT >= 0) this.ladleT += dt;
     if (this.goatHopT >= 0) this.goatHopT += dt;
     this.paneOpen = approach(this.paneOpen || 0, s.flags & FLAG.STAR ? 1 : 0, dt * 1.5);
+    this.doorOpen = approach(this.doorOpen || 0, s.flags & FLAG.STAR || s.phase === PHASE.CLEAR ? 1 : 0, dt * 1.2);
     this.lid = approach(this.lid, s.flags & FLAG.OPEN || s.phase === PHASE.CLEAR ? 1 : 0, dt * 3);
     if (!me || me.char < 0 || !me.ready) { this.body = null; return; }
     // into the level: at the start, or (joining late) floating in to a friend in a bubble
@@ -230,14 +231,25 @@ export class Game {
     else {
       const me = this.myPlayer(), myChar = me?.char ?? -1;
       const ownerNear = s.owner >= 0 && [...this.allMen()].some((m) => m.char === s.owner && L.button && Math.hypot(m.x - L.button.x, m.y - L.button.y) < 3);
-      buildDynamic(B, level, { t: this.t, taken: s.taken.map((x, i) => x || this.grabbed.has(i)), flags: s.flags, bridge: s.bridge, cubeX: this.cubeX, owner: s.owner, ownerNear, bank: s.bank, lidOpen: this.lid, flagsUp: this.flagsUp, ladderDrop: this.ladderDrop, levelT: this.levelT || 0, ladleT: this.ladleT ?? -1, sw: s.sw, drops: this.drops || [], lift: this.lift ?? s.lift, paneOpen: this.paneOpen || 0 });
+      buildDynamic(B, level, { t: this.t, taken: s.taken.map((x, i) => x || this.grabbed.has(i)), flags: s.flags, bridge: s.bridge, cubeX: this.cubeX, owner: s.owner, ownerNear, bank: s.bank, lidOpen: this.lid, flagsUp: this.flagsUp, ladderDrop: this.ladderDrop, levelT: this.levelT || 0, ladleT: this.ladleT ?? -1, sw: s.sw, drops: this.drops || [], lift: this.lift ?? s.lift, paneOpen: this.paneOpen || 0, doorOpen: s.phase === PHASE.FINALE ? 1 : this.doorOpen || 0, men: this.menByChar() });
       const clearT = s.phase === PHASE.CLEAR ? this.t - this.clearAt : s.phase === PHASE.FINALE ? this.t : -1;
       if (s.phase === PHASE.FINALE) {   // home: everyone in front of the gingerbread house, cheering
         const cast = [...s.players.values()].filter((p) => p.char >= 0);
         cast.forEach((p, i) => this.drawOne(B, { id: p.id, char: p.char, outfit: p.outfit, x: L.goal.x - 1.3 + i * 1.3, y: L.goal.y, vx: 0, vy: 0, grounded: true, facing: 1, pose: POSE.PLAY, atGoal: true }, dt, this.t));
+        // the tomte and the goat came after all, and the pig has the best place
+        drawTomte(B, new X().t(L.goal.x - 3, L.goal.y, 0.2), { t: this.t, wave: 1 });
+        drawGoat(B, new X().t(L.goal.x + 3.1, L.goal.y, 0.1), { t: this.t, facing: -1, nod: 1 });
+        drawPig(B, new X().t(L.goal.x + 1.9, L.goal.y, 0.6), { t: this.t, hop: (this.t * 1.2) % 1, happy: true, facing: -1 });
         this.confetti(B, this.t);
       } else {
         const men = [...this.allMen()], hands = clearT < 0 ? holdHands(men) : new Map();
+        if (L.house && !s.sw[HOUSE.CANE_DONE] && s.sw[HOUSE.CANE_HOLD]) {   // holding the candy cane: both hands on its end
+          const c = L.house.cane, cx = s.sw[HOUSE.CANE_X] / 8;
+          for (const m of men) if (s.sw[HOUSE.CANE_HOLD] & (1 << m.char)) {
+            const end = cx + (m.x < cx ? -1 : 1) * c.len / 2, p = [end - m.x, c.y + 0.75 - m.y];
+            hands.set(m.id, { [-1]: p, 1: p });
+          }
+        }
         for (const m of men) this.drawOne(B, m, dt, clearT, hands.get(m.id));
         this.drawHome(B, L);
       }
@@ -251,6 +263,9 @@ export class Game {
     this.r.upload('frame', B);
     void H;
   }
+
+  // where each tie's man is now (for gumdrops carried on heads)
+  menByChar() { const out = []; for (const m of this.allMen()) out[m.char] = { x: m.x, y: m.y }; return out; }
 
   // every man in the level: this one (from the physics) and the friends (as last reported)
   *allMen() {
@@ -311,7 +326,15 @@ export class Game {
   // the stove's household (the kitchen: the tomte and the goat stayed home) and the hiding pig
   drawHome(B, L) {
     const s = this.S, t = this.t, lt = this.levelT || 0;
-    if (L.helpers && L.theme === 'window') {   // alone: the goat holds the first switch, the tomte waits up top
+    if (L.helpers && L.theme === 'house') {   // alone, the tomte holds the cane's other end; the goat waits by the door
+      const hp = L.helpers, cast = [...s.players.values()].filter((p) => p.char >= 0).length, c = L.house.cane, cx = s.sw[HOUSE.CANE_X] / 8;
+      const held = s.sw[HOUSE.CANE_HOLD] || 0, me = this.body;
+      if (cast < 2 && !s.sw[HOUSE.CANE_DONE] && me) {
+        const side = me.x > cx ? -1 : 1;
+        drawTomte(B, new X().t(cx + side * (c.len / 2 + 0.35), c.y, 0.1), { t, wave: held ? 0 : 1, look: -side });
+      } else drawTomte(B, new X().t(hp.tomte[0], hp.tomte[1], hp.tomte[2]), { t, wave: s.flags & FLAG.STAR ? 1 : 0 });
+      drawGoat(B, new X().t(hp.goat[0], hp.goat[1], hp.goat[2]), { t, facing: -1, nod: s.flags & FLAG.STAR ? 1 : 0.3 });
+    } else if (L.helpers && L.theme === 'window') {   // alone: the goat holds the first switch, the tomte waits up top
       const hp = L.helpers, cast = [...s.players.values()].filter((p) => p.char >= 0).length;
       if (cast < 2) {
         const sw = L.switches[hp.hold], top = L.switches.filter((w) => w.candle)[hp.light];
@@ -371,6 +394,13 @@ export class Game {
       if (h.until === 'bauble') { const i = L.baubles.findIndex((x) => x.char === myChar); if (i < 0 || s.flags & (FLAG.LIT0 << i)) continue; at = [L.baubles[i].x, L.baubles[i].y + 1.4]; break; }
       if (h.until === 'sw' && s.sw && s.sw[h.i]) continue;
       if (h.until === 'past' && this.body && this.body.x > h.past) continue;
+      if (h.until === 'gum') {   // my gumdrop: where it lies, or (on my head) where it goes
+        const i = L.house.gums.findIndex((g) => g.tie === myChar), st = s.sw[HOUSE.GUM + i];
+        if (i < 0 || st === HOUSE.PLACED) continue;
+        const g = L.house.gums[i]; at = st === HOUSE.CARRIED ? [g.spot[0], g.spot[1] + 2.2] : [g.home[0], g.home[1] + 1.6]; break;
+      }
+      if (h.until === 'window') { const i = L.house.windows.findIndex((w) => w.tie === myChar); if (i < 0 || s.sw[HOUSE.WIN + i]) continue; at = [L.house.windows[i].x, L.house.windows[i].y + 1.6]; break; }
+      if (h.until === 'cane') { if (s.sw[HOUSE.CANE_DONE]) continue; at = [s.sw[HOUSE.CANE_X] / 8, 3.4]; break; }
       if (h.until === 'candles') {   // the nearest candle still dark
         let best = null, bd = Infinity;
         L.switches.forEach((w, i) => { if (!w.candle || s.sw[i]) return; const d = this.body ? Math.hypot(w.x - this.body.x, w.y - this.body.y) : 0; if (d < bd) { bd = d; best = w; } });
@@ -425,7 +455,7 @@ export class Game {
     const s = this.S;
     if (!s || !this.r.vp) return;
     const w = this.r.canvas.clientWidth, h = this.r.canvas.clientHeight;
-    if (s.phase === PHASE.LOBBY || s.phase === PHASE.COUNT) return;
+    if (s.phase === PHASE.LOBBY || s.phase === PHASE.COUNT || s.phase === PHASE.FINALE) return;
     for (const m of this.allMen()) {
       const p = project(this.r.vp, [m.x, m.y + headTop(m.char) + 0.45 + (m.pose === POSE.BUBBLE ? 0.6 : 0), 0], w, h);
       if (p) fn(m, p);
@@ -437,7 +467,7 @@ export class Game {
     const level = lobby ? 0 : s.phase === PHASE.FINALE ? LEVELS.length - 1 : s.level, look = LOOKS[LEVELS[level].theme];
     const light = { ...look.light, center: [16, 9, -1], half: [24, 20] };
     if (lobby) return { eye: [3, 4.1, 9.2], target: [3, 3.55, 0], fov: 0.6, light, bg: look.bg, line: 0.0022 };
-    if (s.phase === PHASE.FINALE) return { eye: [27.5, 13.8, 13], target: [29.6, 12, 0], fov: 0.6, light, bg: look.bg, line: 0.0022 };
+    if (s.phase === PHASE.FINALE) return { eye: [16, 6.6, 16.5], target: [16, 5.6, 0], fov: 0.62, light, bg: look.bg, line: 0.0022 };
     // between the whole level (z 0) and following this player (z 1), kept inside the level
     const c = this.cam || { x: W / 2, y: FULL.y, z: 0 }, z = c.z * c.z * (3 - 2 * c.z);
     const half = FULL.half * (1 - z * (1 - ZOOM)), hw = half * 16 / 9;

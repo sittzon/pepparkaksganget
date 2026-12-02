@@ -4,7 +4,8 @@
 import { X } from './render.js';
 import { star, SPR } from './figures.js';
 import { drawTomte } from './npcs.js';
-import { LEVELS, W, H, clementineAt, panTops } from '/shared/levels.js';
+import { BUILDS } from './figures.js';
+import { LEVELS, W, H, clementineAt, panTops, HOUSE } from '/shared/levels.js';
 import { CHARS, FLAG } from '/shared/protocol.js';
 
 const INK = '#3B2314';
@@ -16,6 +17,7 @@ export const LOOKS = {
   pantry: { bg: '#E8D1AE', light: { dir: [0.4, 0.85, 0.6], col: '#FFEED6', sky: '#FFF1DE', ground: '#B9814C' } },
   table: { bg: '#F1E4CC', light: { dir: [0.35, 0.9, 0.6], col: '#FFF3DE', sky: '#FFF8EC', ground: '#B8323C' } },
   window: { bg: '#2B3557', light: { dir: [-0.4, 0.75, 0.75], col: '#FFD9A6', sky: '#7B86B8', ground: '#8A5236' } },
+  house: { bg: '#1E2846', light: { dir: [0.3, 0.8, 0.8], col: '#FFE2B8', sky: '#8FA6D6', ground: '#DDE6F2' } },
   tree: { bg: '#24324F', light: { dir: [-0.3, 0.8, 0.75], col: '#FFE6B8', sky: '#8FA6D6', ground: '#6B3E2A' } },
 };
 
@@ -29,6 +31,7 @@ export function buildStatic(B, level) {
   else if (th === 'pantry') pantry(B, L);
   else if (th === 'table') table(B, L);
   else if (th === 'window') windowSill(B, L);
+  else if (th === 'house') bigHouse(B, L);
   else tree(B, L);
   if (L.pig?.cover) cover(B, L.pig);
   for (const f of L.flags) { slab(B, 'cyl', f.x - 0.06, f.x + 0.06, f.y, f.y + 2.4, -0.6, 0.12, '#E3C08B', 0.2); B.add('cyl', new X().t(f.x, f.y + 0.05, -0.6).s(0.7, 0.1, 0.5), '#9C8A78', 0.2); }
@@ -329,6 +332,97 @@ function windowMoving(B, L, w) {
   B.add('cube', pk.t(-(pn.x1 - pn.x0) / 2, (pn.y1 - pn.y0) / 2, 0).s(pn.x1 - pn.x0 + 0.04, pn.y1 - pn.y0 - 1, 1.2), '#BFD7EA', 0.9, 0.2, 0);
 }
 
+// ---------- the gingerbread house, up close ----------
+const TIE = ['#E85D2A', '#2456A6', '#F2C230'];
+function bigHouse(B, L) {
+  // the night: stars, a moon, snowy firs; a tray of powdered-sugar snow
+  slab(B, 'cube', -4, W + 4, -6, H + 4, -7, 0.2, '#1E2846', 0, 0, 0);
+  for (let i = 0; i < 60; i++) B.add('sph', new X().t((i * 5.31) % (W + 6) - 3, 3 + (i * 3.17) % 16, -6.8).s(0.07 + (i % 3) * 0.05), '#FFF4E2', 0, 1, 0);
+  B.add('sph', new X().t(4, 15.5, -6.6).s(2, 2, 0.1), '#FFF4C2', 0, 1, 0);
+  for (const [x, sc] of [[2.4, 1.2], [29.8, 1.4], [26.6, 0.9]]) { for (let j = 0; j < 3; j++) B.add('cone', new X().t(x, 2 + (1.4 + j * 1.5) * sc, -4.2).s((3.4 - j * 0.8) * sc, 2.4 * sc, 2 * sc), '#2F7D4F', 0.2); B.add('cone', new X().t(x, 2 + 5.2 * sc, -4.1).s(1.2 * sc, 1 * sc, 1 * sc), '#FFFFFF', 0.2); }
+  slab(B, 'box', -1, W + 1, 1.5, 2, -1.6, 5.2, '#F4F7FB', 0.3);
+  slab(B, 'cube', -1, W + 1, -6, 1.6, -1.6, 5, '#C9C2B6', 0.6, 0, 0);
+  for (let i = 0; i < 16; i++) B.add('sph', new X().t(0.8 + i * 2.05, 2, -0.4 - (i % 3) * 0.9).s(1.1, 0.4, 0.8), '#FFFFFF', 0.2, 0, 0);
+  // the house: walls, icing, the door frame, windows' frames, the roof behind its candy steps, a chimney
+  slab(B, 'box', 8.6, 23.4, 2, 8.4, -3.2, 3.2, '#B8692D', 0.2);
+  for (let x = 9; x < 23.2; x += 0.55) B.add('sph', new X().t(x, 8.25, -1.55).s(0.34, 0.5, 0.2), '#FFFFFF', 0.3, 0, 0);
+  for (const [x0, x1] of [[8.6, 23.4]]) for (let y = 2.4; y < 8; y += 1.4) slab(B, 'cube', x0 + 0.3, x1 - 0.3, y, y + 0.06, -1.58, 0.02, '#9A5622', 0, 0, 0);
+  slab(B, 'box', 14.5, 17.5, 2, 5.9, -1.5, 0.2, '#FFFFFF', 0.3);
+  for (const w of L.house.windows.slice(0, 2)) slab(B, 'box', w.x - 1.05, w.x + 1.05, w.y - 0.95, w.y + 0.95, -1.5, 0.2, '#FFFFFF', 0.3);
+  for (const sd of [-1, 1]) {
+    const r = new X().t(16 + sd * 4.1, 11.4, -3.2).rz(-sd * 0.62);
+    B.add('box', r.s(10.6, 0.6, 3.6), '#9A5622', 0.2);
+    for (let i = 0; i < 12; i++) B.add('sph', r.t(-4.9 + i * 0.9, -0.32, 1.8).s(0.42, 0.5, 0.2), '#FFFFFF', 0.3, 0, 0);
+  }
+  B.add('box', new X().t(16, 10.2, -1.75).s(5.6, 4.4, 0.3), '#B8692D', 0.2);   // the gable
+  B.add('torus', new X().t(16, 11.4, -1.4).rx(Math.PI / 2).s(2.1), '#FFFFFF', 0.4);
+  slab(B, 'box', 19.6, 20.8, 12.6, 15.4, -3.6, 1.2, '#9A5622', 0.2);
+  slab(B, 'box', 19.4, 21, 15.2, 15.6, -3.6, 1.4, '#FFFFFF', 0.3);
+  // the roof's candy steps: rows of sweets
+  const SW = ['#E25C9A', '#2F9E6A', '#FFFFFF', '#C8323C', '#8A5236'];
+  for (const st of L.solids.filter((x) => x.kind === 'roof')) {
+    slab(B, 'box', st.x0, st.x1, st.y0 - 0.1, st.y1, -0.7, 1.8, '#E3B27A', 0.3);
+    for (let x = st.x0 + 0.3, i = 0; x < st.x1; x += 0.6, i++) B.add('sph', new X().t(x, st.y0 - 0.12, 0.25).s(0.36, 0.28, 0.2), SW[(i + Math.round(st.y1)) % SW.length], 0.6, 0, 0.5);
+  }
+  for (const st of L.solids.filter((x) => x.kind === 'windowsill')) slab(B, 'box', st.x0, st.x1, st.y0 - 0.1, st.y1, -0.7, 1.6, '#FFFFFF', 0.3);
+  // lollipops to climb on, the marshmallow
+  for (const st of L.solids.filter((x) => x.kind === 'lollipop')) {
+    const cx = (st.x0 + st.x1) / 2;
+    B.add('cyl', new X().t(cx, (2 + st.y0) / 2, -0.7).s(0.16, st.y0 - 2, 0.16), '#FFFFFF', 0.3);
+    B.add('cyl', new X().t(cx, st.y1 - 0.15, -0.3).s(st.x1 - st.x0 + 0.1, 0.3, 1.6), st.x0 < 6 ? '#E25C9A' : '#2F9E6A', 0.7);
+    B.add('torus', new X().t(cx, st.y1 + 0.01, -0.3).s(1.1, 0.25, 1.1), '#FFFFFF', 0.5, 0, 0);
+  }
+  for (const p of L.bounce) {
+    B.add('box', new X().t((p.x0 + p.x1) / 2, p.y - 0.3, 0).s(p.x1 - p.x0, 0.62, 1.4), '#FFB3C7', 0.4);
+    B.add('cap', new X().t((p.x0 + p.x1) / 2 - 0.3, p.y - 0.12, 0.72).rz(Math.PI / 2).s(0.12, 1.1, 0.05), '#FFFFFF', 0.6, 0.3, 0);
+  }
+  // where each gumdrop goes: a ring in its tie's colour
+  for (const g of L.house.gums) B.add('torus', new X().t(g.spot[0], g.spot[1] + 0.04, 0).s(0.9, 0.5, 0.9), TIE[g.tie], 0.4, 0.3, 0);
+}
+function houseMoving(B, L, w) {
+  const t = w.t, sw = w.sw || [], lit = !!(w.flags & 16), H = L.house;
+  // the windows: dark, then warm (each with its tie's colour on the frame)
+  H.windows.forEach((win, i) => {
+    const on = !!sw[HOUSE.WIN + i];
+    const k = new X().t(win.x, win.y, -1.35);
+    if (i < 2) B.add('box', k.s(1.7, 1.5, 0.12), on ? '#FFD27A' : '#2B3557', 0.6, on ? 0.85 : 0.1, 0);
+    else B.add('sph', k.s(1.6, 1.6, 0.12), on ? '#FFD27A' : '#2B3557', 0.6, on ? 0.85 : 0.1, 0);
+    B.add('sph', k.t(0, -0.95, 0.15).s(0.32, 0.32, 0.1), TIE[win.tie], 0.5, on ? 0.4 : 0, 0.6);
+  });
+  // the door: shut, then open (and warm light inside)
+  const open = w.doorOpen || 0;
+  B.add('box', new X().t(16, 3.9, -1.2).s(2.4, 3.7, 0.12), open > 0.05 ? '#FFC76A' : '#3B2314', 0.4, open * 0.9, 0);
+  B.add('box', new X().t(14.85, 3.9, -1.15).ry(-open * 1.4).t(1.15, 0, 0).s(2.3, 3.6, 0.22), '#5A2410', 0.3);
+  // the string of lights along the eaves, when the house is lit
+  for (let i = 0; i < 22; i++) { const x = 9 + i * 0.67; B.add('sph', new X().t(x, 7.95 - Math.abs(Math.sin(i * 0.8)) * 0.12, -1.3).s(0.22), TIE[i % 3], 0.6, lit ? 0.6 + 0.4 * Math.sin(t * 4 + i) : 0, 0); }
+  // the gumdrops: at home, on their carrier's head, or in their spot
+  H.gums.forEach((g, i) => {
+    const st = sw[HOUSE.GUM + i];
+    let pos = g.home;
+    if (st === HOUSE.PLACED) pos = g.spot;
+    else if (st === HOUSE.CARRIED && w.men[g.tie]) { const m = w.men[g.tie]; pos = [m.x, m.y + BUILDS[g.tie].headY + BUILDS[g.tie].head[1] / 2 + 0.05]; }
+    const bob = st === 0 ? Math.abs(Math.sin(t * 2 + i)) * 0.12 : 0;
+    const k = new X().t(pos[0], pos[1] + bob, st === HOUSE.CARRIED ? 0.05 : 0);
+    B.add('dome', k.t(0, 0.35, 0).s(0.9, 0.75, 0.8), TIE[g.tie], 0.7, st === HOUSE.PLACED && lit ? 0.5 : 0.1);
+    for (let j = 0; j < 6; j++) B.add('sph', k.t(Math.cos(j) * 0.25, 0.45 + (j % 3) * 0.12, Math.sin(j) * 0.25).s(0.06), '#FFFFFF', 0.3, 0, 0);
+  });
+  // the candy cane: lying, carried (at the holders' hands), or standing by the door with a lantern
+  const c = H.cane, cx = sw[HOUSE.CANE_X] / 8;
+  if (sw[HOUSE.CANE_DONE]) {
+    const k = new X().t(cx, 2, -0.2);
+    B.add('cap', k.t(0, 1.9, 0).s(0.32, 3.8, 0.32), '#FFFFFF', 0.6);
+    for (let i = 0; i < 9; i++) B.add('cube', k.t(0, 0.4 + i * 0.42, 0.17).rz(0.6).s(0.32, 0.1, 0.02), '#C8323C', 0.4, 0, 0);
+    B.add('torus', k.t(0.45, 3.8, 0).rx(Math.PI / 2).s(1.1, 1.1, 0.7), '#C8323C', 0.5);
+    B.add('sph', k.t(0.9, 3.2, 0).s(0.45, 0.6, 0.45), '#FFD27A', 0.6, 0.9, 0.6);
+  } else {
+    const held = sw[HOUSE.CANE_HOLD] || 0, y = c.y + (held ? 0.75 : 0.22);
+    const k = new X().t(cx, y, 0.35);
+    B.add('cap', k.rz(Math.PI / 2).s(0.32, c.len, 0.32), '#FFFFFF', 0.6);
+    for (let i = 0; i < 9; i++) B.add('cube', k.t(-c.len / 2 + 0.3 + i * 0.32, 0, 0.17).rz(0.6).s(0.1, 0.32, 0.02), '#C8323C', 0.4, 0, 0);
+    B.add('torus', k.t(c.len / 2 + 0.25, 0.3, 0).rx(Math.PI / 2).s(0.9, 0.9, 0.6), '#C8323C', 0.5);
+  }
+}
+
 function present(B, s, c, ribbon) {
   slab(B, 'box', s.x0, s.x1, s.y0, s.y1, -0.3, 2.6, c, 0.3);
   const cx = (s.x0 + s.x1) / 2;
@@ -395,6 +489,7 @@ export function buildDynamic(B, level, w) {
   }
   if (L.theme === 'table') tableMoving(B, L, w);
   if (L.theme === 'window') windowMoving(B, L, w);
+  if (L.theme === 'house') houseMoving(B, L, w);
   // each tie's bauble, the star, the light bridge
   if (L.baubles) {
     L.baubles.forEach((b, i) => {
