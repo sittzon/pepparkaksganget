@@ -25,6 +25,7 @@ export function buildStatic(B, level) {
   if (th === 'kitchen') kitchen(B, L);
   else if (th === 'pantry') pantry(B, L);
   else tree(B, L);
+  if (L.pig?.cover) cover(B, L.pig);
   for (const f of L.flags) { slab(B, 'cyl', f.x - 0.06, f.x + 0.06, f.y, f.y + 2.4, -0.6, 0.12, '#E3C08B', 0.2); B.add('cyl', new X().t(f.x, f.y + 0.05, -0.6).s(0.7, 0.1, 0.5), '#9C8A78', 0.2); }
 }
 
@@ -37,7 +38,8 @@ function kitchen(B, L) {
   slab(B, 'cube', 8, 14.4, 8.6, 15, -3.85, 0.1, '#9CC3E6', 0.6, 0.5, 0);
   for (const [x0, x1, y0, y1] of [[7.8, 14.6, 8.4, 8.8], [7.8, 14.6, 14.8, 15.2], [7.8, 8.2, 8.4, 15.2], [14.2, 14.6, 8.4, 15.2], [11, 11.4, 8.4, 15.2], [7.8, 14.6, 11.6, 12]]) slab(B, 'box', x0, x1, y0, y1, -3.7, 0.3, '#FFFFFF', 0.2);
   for (let i = 0; i < 14; i++) B.add('sph', new X().t(8.4 + (i * 1.71) % 5.6, 9 + (i * 2.37) % 5.6, -3.75).s(0.12), '#FFFFFF', 0, 0.8, 0);
-  slab(B, 'box', 7.4, 15, 8.0, 8.45, -3.3, 1, '#E3B27A', 0.2);
+  slab(B, 'box', 7.4, 15, 8.0, 8.45, -1.75, 3.6, '#E3B27A', 0.2);   // the window sill sticks out: the pig hides up here
+  for (const x of [8, 14.4]) B.add('cube', new X().t(x, 7.6, -1.2).rz(Math.PI / 4).s(0.16, 1.1, 0.16), '#C99560', 0.2);
   B.add('cyl', new X().t(23, 15.5, -2).s(0.06, 5, 0.06), '#3B2314', 0, 0, 0);
   B.add('dome', new X().t(23, 12.6, -2).s(2.2, 1.1, 2.2), '#E85D2A', 0.4);
   B.add('sph', new X().t(23, 12.05, -2).s(0.7), '#FFF4C2', 0.3, 0.9, 0);
@@ -141,6 +143,20 @@ function tree(B, L) {
     B.add('sph', new X().t(cx, p.y - r, 0).s(r * 2), '#E25C9A', 0.8);
     B.add('cyl', new X().t(cx, p.y + 0.1, -0.1).s(0.5, 0.3, 0.5), '#D4A72C', 0.8);
     B.add('sph', new X().t(cx - r * 0.35, p.y - r * 0.6, r * 0.75).s(0.35, 0.5, 0.2), '#FFFFFF', 0.4, 0.5, 0);
+  }
+}
+
+// what the pig hides behind: a pot with a poinsettia, a big pine cone
+function cover(B, p) {
+  const k = new X().t(p.x, p.y, p.z + 0.55);
+  if (p.cover === 'pot') {
+    B.add('cyl', k.t(0, 0.35, 0).s(0.85, 0.7, 0.85), '#C8323C', 0.4);
+    B.add('cyl', k.t(0, 0.72, 0).s(0.95, 0.12, 0.95), '#A8282F', 0.4);
+    for (let i = 0; i < 7; i++) B.add('sph', k.t(0, 1.05, 0).ry(i * 0.9).rz(0.9 - (i % 2) * 0.5).t(0, 0.32, 0).s(0.2, 0.55, 0.07), i % 2 ? '#C8323C' : '#2F7D4F', 0.3);
+    B.add('sph', k.t(0, 1.08, 0.05).s(0.16), '#F2C230', 0.4, 0, 0.5);
+  } else if (p.cover === 'pinecone') {
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 6; i++) B.add('cone', k.t(0, 0.2 + j * 0.2, 0).ry(i * 1.05 + j * 0.5).t(0, 0, 0.32 - j * 0.04).rx(1.2).s(0.3 - j * 0.03, 0.28, 0.12), j % 2 ? '#8A5236' : '#6B3E2A', 0.2, 0, 0.6);
+    B.add('sph', k.t(0, 0.55, 0).s(0.75, 1.1, 0.75), '#6B3E2A', 0.2);
   }
 }
 

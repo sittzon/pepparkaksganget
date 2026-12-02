@@ -9,7 +9,7 @@
 // confirmed).
 import { Writer } from '../fieldkit/wire/codec.js';
 
-export const VERSION = 1;            // bump when a message changes: an old page is told to reload
+export const VERSION = 2;            // bump when a message changes: an old page is told to reload
 export const TICK_RATE = 20, TICK_MS = 1000 / TICK_RATE, SNAPSHOT_EVERY = 1;
 export const MAX_PLAYERS = 3;
 
@@ -18,7 +18,7 @@ export const C = { HELLO: 1, STATE: 2, ACK: 3, PING: 4, PICK: 5, OUTFIT: 6, READ
 // server -> device (snapshot and delta are framed by fieldkit's SnapshotSession)
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15 };
 // events
-export const E = { JOINED: 1, LEFT: 2, GRAB: 3, PRESS: 4, LIT: 5, STAR: 6, START: 7, CLEAR: 8 };
+export const E = { JOINED: 1, LEFT: 2, GRAB: 3, PRESS: 4, LIT: 5, STAR: 6, START: 7, CLEAR: 8, PIG: 9 };
 // what the room is doing
 export const PHASE = { LOBBY: 0, COUNT: 1, PLAY: 2, CLEAR: 3, FINALE: 4 };
 // what a player's gingerbread man is doing
@@ -59,7 +59,8 @@ export const stateMessage = (s) => { const w = new Writer(24).u8(C.STATE); write
 export const NO_STATE = { round: 0, x: 0, y: 0, vx: 0, vy: 0, grounded: false, facing: 1, pose: POSE.NONE, on: 0, ox: 0, push: 0 };
 
 // The world's switches, one bit each
-export const FLAG = { LADDER: 1, LIT0: 2, LIT1: 4, LIT2: 8, STAR: 16, OPEN: 32 };
+export const FLAG = { LADDER: 1, LIT0: 2, LIT1: 4, LIT2: 8, STAR: 16, OPEN: 32, PIG: 64 };
+export const PIG_BONUS = 5;   // sprinkles for finding the pig
 
 // The snapshot body: the receiving player's id, then the part shared by all (written once a tick):
 //   u8 phase, u8 level, u8 round, u16 ticks in this phase, u16 sprinkles in the jar,

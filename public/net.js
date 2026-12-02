@@ -23,6 +23,7 @@ export class RoomNet extends Connection {
         else if (kind === E.STAR) this.h.event('star', {});
         else if (kind === E.START) this.h.event('start', { level: r.u8() });
         else if (kind === E.CLEAR) this.h.event('clear', { level: r.u8() });
+        else if (kind === E.PIG) this.h.event('pig', { char: r.u8() });
         else if (kind === E.JOINED || kind === E.LEFT) this.h.event(kind === E.JOINED ? 'joined' : 'left', { id: r.u8() });
       }
     } else if (type === S.KICK) { this.h.kicked(r.str()); this.fail(); }

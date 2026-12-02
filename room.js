@@ -12,8 +12,8 @@
 import { randomBytes } from 'node:crypto';
 import { Reader, Writer } from './fieldkit/wire/codec.js';
 import { EventQueue, SnapshotSession, createNetStats } from './fieldkit/server/session.js';
-import { VERSION, MAX_PLAYERS, C, S, E, PHASE, POSE, FLAG, NO_STATE, NOBODY, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, HATS, EYES, FACES, CHARS, readState, writeCommon } from './shared/protocol.js';
-import { LEVELS } from './shared/levels.js';
+import { VERSION, MAX_PLAYERS, C, S, E, PHASE, POSE, FLAG, NO_STATE, NOBODY, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, PIG_BONUS, HATS, EYES, FACES, CHARS, readState, writeCommon } from './shared/protocol.js';
+import { LEVELS, pigHiddenAt, pigSpot, PIG_REACH } from './shared/levels.js';
 import { BODY } from './shared/physics.js';
 
 const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
@@ -102,6 +102,11 @@ export class Room {
       });
       if (!(this.flags & FLAG.STAR) && L.baubles.every((_, i) => this.flags & LIT[i])) { this.flags |= FLAG.STAR; this.events.push().u8(E.STAR); }
       if (this.flags & FLAG.STAR) this.bridge = Math.min(1, this.bridge + 1 / (BRIDGE_SECONDS * TICK_RATE));
+    }
+    // the gingerbread pig, hiding: whoever touches him finds him (once he's got there), and he brings sprinkles
+    if (L.pig && !(this.flags & FLAG.PIG) && this.seconds() >= pigHiddenAt(L)) {
+      const [px, py] = pigSpot(L), by = active.find((p) => near(p, px, py + 0.4, PIG_REACH));
+      if (by) { this.flags |= FLAG.PIG; this.bank += PIG_BONUS; this.events.push().u8(E.PIG).u8(by.char); }
     }
     // the goal: everyone who plays, standing in it
     const g = L.goal;

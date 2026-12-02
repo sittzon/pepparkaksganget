@@ -14,6 +14,9 @@
 //   baubles   one per tie: {char, x, y}; all lit -> the star -> the light bridge
 //   bridge    {x0, x1, y}: solid once it has grown
 //   hint      where the pointing arrow goes, in order: the first whose condition isn't met yet
+//   pig       where the gingerbread pig hides: {x, y, z (how far back), peek (-1 | 1: which side he peeks out of),
+//             path: the way he runs there at the start, at: seconds into the level he sets off; found by touching him}
+//   home      the stove where the tomte and the goat stayed: {x, y, z}
 export const W = 32, H = 18;
 
 const S = (x0, x1, y0, y1, kind, oneWay = false) => ({ x0, x1, y0, y1, kind, oneWay });
@@ -39,6 +42,7 @@ export const LEVELS = [
       S(9, 14, 3.25, 3.6, 'board', true),
       S(15.5, 19, 2, 5.6, 'flour'),
       S(22.1, 23.9, 1.6, 2, 'bridge'),
+      S(7.4, 15, 8.0, 8.45, 'sill', true),
     ],
     bounce: [],
     water: { x0: 21, x1: 25, y: 1.2 },
@@ -53,6 +57,8 @@ export const LEVELS = [
     ],
     flags: [{ x: 26.2, y: 2 }],
     goal: { x0: 27.6, x1: W, y0: 2, y1: 6, kind: 'jar', x: 30.2, y: 2 },
+    home: { x: 2.2, y: 8.6, z: -1.2 },
+    pig: { x: 9.3, y: 8.45, z: -0.9, peek: 1, cover: 'pot', at: 4, path: [[5.2, 8.6, -1.2], [6.3, 8.6, -1.1], [7.9, 8.45, -1.0], [9.3, 8.45, -0.9]] },
     hint: [{ until: 'goal', x: 30.2, y: 5.4 }],
   },
   {
@@ -77,6 +83,7 @@ export const LEVELS = [
     ],
     flags: [{ x: 9.2, y: 7.2 }, { x: 15, y: 11.2 }],
     goal: { x0: 27.6, x1: W, y0: 14.6, y1: 18, kind: 'jar', x: 30.2, y: 14.6 },
+    pig: { x: 9.3, y: 7.2, z: -2.5, peek: 1 },
     button: { x: 22.6, y: 11.2, w: 1.4, owner: 'rotate' },
     ladder: { x: 14.7, y0: 7.2, y1: 11.2 },
     cube: { x: 18, y: 11.2, s: 1.3, min: 16.2, max: 24.95 },
@@ -106,9 +113,36 @@ export const LEVELS = [
     ],
     flags: [{ x: 10.2, y: 7.4 }, { x: 17.4, y: 9.8 }],
     goal: { x0: 28.6, x1: W, y0: 9.8, y1: 14, kind: 'house', x: 30.3, y: 9.8 },
+    pig: { x: 10.6, y: 12.4, z: -0.9, peek: -1, cover: 'pinecone' },
     baubles: [{ char: 0, x: 13.8, y: 8.3 }, { char: 1, x: 11, y: 13.3 }, { char: 2, x: 21.8, y: 15.7 }],
     star: { x: 20.2, y: 16.9 },
     bridge: { x0: 22.5, x1: 28.5, y: 9.8 },
     hint: [{ until: 'bauble' }, { until: 'bridge', x: 20.2, y: 17.4 }, { until: 'goal', x: 30.3, y: 13.8 }],
   },
 ];
+
+// The pig's way to his hiding place (the kitchen: from the stove along the oven to the window sill), shared so the
+// server knows when he can be found and every device draws him in the same place.
+export const PIG_SPEED = 2.2, PIG_REACH = 1.3;
+export function pigAt(L, t) {
+  const p = L.pig;
+  if (!p.path || t >= pigHiddenAt(L)) return { x: p.x, y: p.y, z: p.z, walking: false, facing: p.peek };
+  if (t < p.at) { const [x, y, z] = p.path[0]; return { x, y, z, walking: false, facing: 1, waiting: true }; }
+  let d = (t - p.at) * PIG_SPEED;
+  for (let i = 1; i < p.path.length; i++) {
+    const a = p.path[i - 1], b = p.path[i], len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    if (d <= len) { const k = d / len; return { x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k + Math.sin(k * Math.PI) * (Math.abs(b[1] - a[1]) > 0.05 || len > 1.4 ? 0.5 : 0), z: a[2] + (b[2] - a[2]) * k, walking: true, facing: Math.sign(b[0] - a[0]) || 1 }; }
+    d -= len;
+  }
+  return { x: p.x, y: p.y, z: p.z, walking: false, facing: p.peek };
+}
+// seconds into the level when he is in his hiding place (and can be found)
+export function pigHiddenAt(L) {
+  const p = L.pig;
+  if (!p || !p.path) return 0;
+  let len = 0;
+  for (let i = 1; i < p.path.length; i++) len += Math.hypot(...p.path[i].map((v, k) => v - p.path[i - 1][k]));
+  return p.at + len / PIG_SPEED;
+}
+// where to touch him: beside his hiding place, on the side he peeks out of
+export const pigSpot = (L) => [L.pig.x + L.pig.peek * 0.9, L.pig.y];

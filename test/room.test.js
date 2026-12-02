@@ -129,3 +129,19 @@ test('everyone leaving sends the room back to the lobby', async () => {
   room.players.clear(); ticks(room, 1);
   assert.equal(room.phase, PHASE.LOBBY);
 });
+
+test('the pig: found by touching him once he is hidden, worth bonus sprinkles, found only once', async () => {
+  const { pigHiddenAt, pigSpot } = await import('../shared/levels.js');
+  const { PIG_BONUS } = await import('../shared/protocol.js');
+  const room = new Room();
+  const [a, b] = start(room, [0, 1]);
+  const L = LEVELS[0], [sx, sy] = pigSpot(L);
+  at(a, room.round, sx, sy); ticks(room, 2);
+  assert.ok(!(room.flags & FLAG.PIG), 'still on his way from the stove');
+  ticks(room, Math.ceil(pigHiddenAt(L) * TICK_RATE));
+  assert.ok(room.flags & FLAG.PIG);
+  assert.equal(room.bank, PIG_BONUS);
+  at(b, room.round, sx, sy); ticks(room, 2);
+  assert.equal(room.bank, PIG_BONUS);
+  for (const i of [1, 2]) { room.startLevel(i); assert.ok(!(room.flags & FLAG.PIG), 'hiding again in the next level'); }
+});

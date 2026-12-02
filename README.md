@@ -5,6 +5,11 @@ tablet or computer), playable in any modern browser and installable as an app. K
 jumped out of the oven and must get through the kitchen, the pantry and up the Christmas tree to the gingerbread
 house. Nobody can lose, and nobody finishes until all three are there.
 
+- **The song**: like the three gingerbread men in the Swedish children's song, they set off hand in hand, while the
+  tomte and the goat stay home by their stove with their gingerbread pig. But the pig sneaks after them and hides
+  somewhere in every level (behind a pot on the kitchen window sill, behind the jam jar, behind a pine cone in the
+  tree); whoever touches him finds him, gets a happy oink and five bonus sprinkles for the jar, and he runs ahead to
+  the next level. After 45 seconds a small pink arrow shows where he is. Friends standing still side by side hold hands.
 - **Lobby**: tap a gingerbread man (one each; taken ones go grey with a tick), dress him in the wardrobe (hat, glasses,
   face thing; the die picks a fun mix; saved on the device), press *Klar!*. When everyone is ready: 3, 2, 1.
 - **Köksbänken**: run, jump, collect sprinkles; sprinkle arcs show where to jump; a candy-cane bridge over the sink;

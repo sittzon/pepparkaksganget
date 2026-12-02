@@ -11,6 +11,7 @@
 //   look    [x, y] where the eyes look, -1..1          wave 0..1 (an arm up, waving)   clap 0..1
 //   lag     [x, y]: how hats, ties and icing curls trail behind (the body's recent motion)
 //   turn    radians about the vertical (facing where he walks), spin / flip: whole turns for a cheer
+//   hands   { -1: [x, y], 1: [x, y] }: where a hand holds a friend's (from his feet, in his own units)
 import { X } from './render.js';
 import { CHARS } from '/shared/protocol.js';
 
@@ -214,9 +215,13 @@ export function drawMan(B, x0, char, outfit, a) {
     if (a.clap) ang = s * (2.2 - Math.abs(Math.sin(t * 9)) * 0.9 * a.clap);
     if (a.cheer) ang = s * (2.5 + Math.sin(t * 8 + s) * 0.2);
     if ((a.vy || 0) > 2 && !a.wave && !a.clap) ang = s * 2.1;
+    // holding a friend's hand: the arm reaches (and stretches a little, it's gingerbread) to where the hands meet
+    let len = b.arm[1];
+    const hand = a.hands && a.hands[s];
+    if (hand) { const dx = hand[0] - s * b.shoulder[0], dy = hand[1] - b.shoulder[1]; ang = Math.atan2(dx, -dy); len = Math.max(b.arm[1], Math.min(b.arm[1] * 2.2, Math.hypot(dx, dy))); }
     const arm = x.t(s * b.shoulder[0], b.shoulder[1], 0).rz(ang);
-    B.add('cap', arm.t(0, -b.arm[1] / 2 + 0.03, 0).s(b.arm[0], b.arm[1] + 0.06, d * 0.82), b.cookie, 0.15);
-    squiggle(B, arm.t(0, -b.arm[1] + 0.1, front * 0.82), b.arm[0] * 0.7);
+    B.add('cap', arm.t(0, -len / 2 + 0.03, 0).s(b.arm[0], len + 0.06, d * 0.82), b.cookie, 0.15);
+    squiggle(B, arm.t(0, -len + 0.1, front * 0.82), b.arm[0] * 0.7);
   }
   // the tie, at the neck
   const neckY = char === 2 ? b.bodyY + 0.47 : b.bodyY + b.body[1] / 2 - 0.02;

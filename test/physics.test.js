@@ -121,3 +121,15 @@ test('the tree: the house needs the light bridge; the branches go up one by one'
     assert.equal(b2.y, ny, `step ${i}: from (${x}, ${y}) landed at (${b2.x.toFixed(1)}, ${b2.y})`);
   }
 });
+
+test("the pig's hiding places can be reached", async () => {
+  const { pigSpot } = await import('../shared/levels.js');
+  // the kitchen's window sill: from the top of the flour bag
+  const sill = LEVELS[0].solids.find((s) => s.kind === 'sill');
+  assert.equal(bestLanding(0, 15.8, 5.6, worldFor(0), -1).y, sill.y1);
+  // and each spot stands on something
+  LEVELS.forEach((L, i) => {
+    const [x, y] = pigSpot(L);
+    assert.ok(L.solids.some((s) => x > s.x0 && x < s.x1 && Math.abs(s.y1 - y) < 0.01), `level ${i}: the pig's spot is on a top`);
+  });
+});

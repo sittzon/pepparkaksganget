@@ -6,11 +6,12 @@
 // Standing on a friend: his head is a one-way top here (physics carriers) and we tell the others whose head we are
 // on and where along it, so every device draws us on top of him as it sees him.
 import { Batch, X, project } from './render.js';
-import { drawMan, headTop } from './figures.js';
+import { drawMan, headTop, BUILDS } from './figures.js';
+import { drawTomte, drawGoat, drawPig } from './npcs.js';
 import { buildStatic, buildDynamic, LOOKS } from './scene.js';
-import { LEVELS, W, H } from '/shared/levels.js';
+import { LEVELS, W, H, pigAt, pigHiddenAt, pigSpot } from '/shared/levels.js';
 import { newBody, stepBody, worldFor, BODY } from '/shared/physics.js';
-import { PHASE, POSE, FLAG, CHARS, CLEAR_SECONDS } from '/shared/protocol.js';
+import { PHASE, POSE, FLAG, CHARS, CLEAR_SECONDS, TICK_RATE } from '/shared/protocol.js';
 
 const BUBBLE_SECONDS = 2.2;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -32,11 +33,13 @@ export class Game {
   snapshot(s) {
     const was = this.S;
     this.S = s; this.me = s.me;
+    this.levelT = s.phaseTicks / TICK_RATE;
+    if ((s.flags & FLAG.PIG) && !(was && was.round === s.round && (was.flags & FLAG.PIG))) this.pigFoundAt = was && was.round === s.round ? this.t : -99;
     if (s.phase === PHASE.PLAY && (!was || was.round !== s.round)) this.startLevel(s);
     if (s.phase === PHASE.CLEAR && (!was || was.phase !== PHASE.CLEAR)) this.clearAt = this.t;
   }
   startLevel(s) {
-    this.camSnap = true;
+    this.camSnap = true; this.pigFoundAt = null;
     this.round = s.round; this.body = null; this.bubble = null; this.grabbed.clear(); this.anim.clear();
     this.flagsUp = LEVELS[s.level].flags.map(() => false); this.parts.length = 0; this.cubeX = s.cubeX; this.ladderDrop = 0; this.lid = 0;
   }
@@ -46,6 +49,7 @@ export class Game {
     else if (kind === 'lit') this.audio.lit();
     else if (kind === 'star') this.audio.star();
     else if (kind === 'clear') this.audio.clear();
+    else if (kind === 'pig') { this.audio.oink(); const a = this.animFor(this.idOf(e.char)); if (a) a.spinT = 0.6; }
   }
 
   myPlayer() { return this.S?.players.get(this.me) || null; }
@@ -82,7 +86,7 @@ export class Game {
 
   // ---------- each frame ----------
   frame(dt, input) {
-    this.t += dt;
+    this.t += dt; this.levelT = (this.levelT || 0) + dt;
     const s = this.S;
     if (!s) return;
     const playing = s.phase === PHASE.PLAY || s.phase === PHASE.CLEAR;
@@ -218,7 +222,11 @@ export class Game {
         const cast = [...s.players.values()].filter((p) => p.char >= 0);
         cast.forEach((p, i) => this.drawOne(B, { id: p.id, char: p.char, outfit: p.outfit, x: L.goal.x - 1.3 + i * 1.3, y: L.goal.y, vx: 0, vy: 0, grounded: true, facing: 1, pose: POSE.PLAY, atGoal: true }, dt, this.t));
         this.confetti(B, this.t);
-      } else for (const m of this.allMen()) this.drawOne(B, m, dt, clearT);
+      } else {
+        const men = [...this.allMen()], hands = clearT < 0 ? holdHands(men) : new Map();
+        for (const m of men) this.drawOne(B, m, dt, clearT, hands.get(m.id));
+        this.drawHome(B, L);
+      }
       if (s.phase === PHASE.PLAY && myChar >= 0) this.hint(B, L, myChar);
       if (clearT >= 0) this.confetti(B, clearT);
     }
@@ -237,7 +245,7 @@ export class Game {
     for (const v of this.views.values()) yield v;
   }
 
-  drawOne(B, m, dt, clearT) {
+  drawOne(B, m, dt, clearT, hands) {
     const a = this.animFor(m.id), t = this.t;
     // motion: running phase, squash on landing, trailing hats and ties
     const sp = Math.min(1, Math.abs(m.vx) / 6);
@@ -274,6 +282,7 @@ export class Game {
       pose.turn = 0;
     } else if (m.atGoal) { if (m.char === 1) pose.wave = 1; else if (m.char === 2) { pose.wave = 1; pose.spin = Math.sin(t * 2) * 0.5; } else lift = Math.abs(Math.sin(t * 7)) * 0.25; pose.turn = 0; }
     else if (idle > 6 && m.char === 1) pose.face = 'bored';
+    if (hands && !m.atGoal) { pose.hands = hands; pose.turn = 0; if (pose.face === 'bored') pose.face = 'glad'; }
     const x = new X().t(m.x, m.y + lift, 0);
     drawMan(B, x, m.char, m.outfit, pose);
     if (m.pose === POSE.BUBBLE) {
@@ -283,6 +292,37 @@ export class Game {
     }
     // Ingefära asleep: little rising bubbles
     if (pose.face === 'bored' && m.char === 1) for (let i = 0; i < 3; i++) { const k = (t * 0.6 + i / 3) % 1; B.add('sph', new X().t(m.x + 0.4 + k * 0.6, m.y + 1.7 + k * 1.2, 0.2).s(0.08 + k * 0.12), '#FFFFFF', 0.4, 0.4, 0.5); }
+  }
+
+  // the stove's household (the kitchen: the tomte and the goat stayed home) and the hiding pig
+  drawHome(B, L) {
+    const s = this.S, t = this.t, lt = this.levelT || 0;
+    if (L.home) {
+      const h = L.home, leaving = lt < 10;
+      drawTomte(B, new X().t(h.x, h.y, h.z), { t, wave: leaving ? 1 : 0, look: lt > 4 && lt < 9 ? 1 : 0 });
+      drawGoat(B, new X().t(h.x + 1.5, h.y, h.z - 0.1), { t, facing: lt > 4 && lt < 9 ? 1 : -1, nod: leaving ? 1 : 0.2 });
+    }
+    if (!L.pig) return;
+    const p = L.pig;
+    if (s.flags & FLAG.PIG) {   // found: a happy hop, then off ahead to the next level
+      const ft = this.pigFoundAt == null || this.pigFoundAt < 0 ? 99 : this.t - this.pigFoundAt;
+      if (ft > 4) return;
+      const [sx, sy] = pigSpot(L), run = Math.max(0, ft - 0.9);
+      drawPig(B, new X().t(sx + run * run * 2.2, sy + (run > 0 ? Math.abs(Math.sin(run * 9)) * 0.15 : 0), p.z * Math.max(0, 1 - ft) + 0.3), { t, hop: ft < 0.9 ? ft / 0.9 : 0, happy: ft < 2, walk: t * 12, speed: run > 0 ? 1 : 0, facing: 1 });
+      return;
+    }
+    const at = pigAt(L, lt);
+    if (!at.walking && !at.waiting) {   // hiding: peeking out now and then, more when someone is close
+      const [sx, sy] = pigSpot(L);
+      const close = [...this.allMen()].some((m) => Math.hypot(m.x - sx, m.y - sy) < 4.5);
+      const peek = close ? 0.75 + Math.sin(t * 3) * 0.25 : Math.max(0, Math.sin(t * 0.8)) ** 2;
+      drawPig(B, new X().t(p.x + p.peek * peek * 1.05, p.y, p.z), { t, facing: p.peek, walk: 0, speed: 0 });
+      // nobody has found him for a while: a little pink arrow
+      if (s.phase === PHASE.PLAY && lt > pigHiddenAt(L) + 45) {
+        const k = new X().t(sx, sy + 1.9 + Math.abs(Math.sin(t * 3)) * 0.25, 0.4);
+        B.add('cone', k.rz(Math.PI).s(0.45, 0.5, 0.35), '#E25C9A', 0.4, 0.25);
+      }
+    } else drawPig(B, new X().t(at.x, at.y, at.z), { t, walk: t * 12, speed: at.walking ? 1 : 0, facing: at.waiting ? 1 : at.facing });
   }
 
   // the pointing arrow: over the next thing to do
@@ -326,6 +366,12 @@ export class Game {
       if (mine && !p.ready) pose.wave = 1;
       if (p?.ready) pose.clap = 1;
       if (s.phase === PHASE.COUNT) pose.face = 'cheer';
+      if (!pose.wave && !pose.clap) {   // the free ones hold hands with a free neighbour
+        const free = (k) => { const q = takenBy.get(k); return k >= 0 && k < 3 && !(q && (q.ready || q.id === this.me)); };
+        const hands = {};
+        for (const sd of [-1, 1]) if (free(c + sd)) hands[sd] = handPoint(c, c + sd, LOBBY_X[c], LOBBY_X[c + sd], 0, 0);
+        if (hands[-1] || hands[1]) pose.hands = hands;
+      }
       drawMan(B, new X().t(LOBBY_X[c], 2.35, 0.4), c, preview ? this.localOutfit : outfit, pose);
     }
   }
@@ -358,6 +404,29 @@ export class Game {
   }
 }
 export const LOBBY_X = [1.15, 3, 4.85];
+
+// where two friends' hands meet, from one's feet: halfway between them, a little below their shoulders
+function handPoint(ca, cb, xa, xb, ya, yb) {
+  const sa = BUILDS[ca].shoulder[1], sb = BUILDS[cb].shoulder[1];
+  return [(xb - xa) / 2, ((ya + sa) + (yb + sb)) / 2 - 0.22 - ya];
+}
+// friends standing still side by side hold hands (each hand only once: the nearest friend on that side)
+function holdHands(men) {
+  const out = new Map(), still = men.filter((m) => m.pose === POSE.PLAY && m.grounded && Math.abs(m.vx) < 0.4 && !m.atGoal);
+  for (const a of still) for (const side of [-1, 1]) {
+    let best = null, bd = 2.1;
+    for (const b of still) {
+      if (b === a) continue;
+      const dx = (b.x - a.x) * side;
+      if (dx > 0.6 && dx < bd && Math.abs(b.y - a.y) < 0.25) { best = b; bd = dx; }
+    }
+    if (!best) continue;
+    const h = out.get(a.id) || {};
+    h[side] = handPoint(a.char, best.char, a.x, best.x, a.y, best.y);
+    out.set(a.id, h);
+  }
+  return out;
+}
 // the whole level in view (as the design's sketches), and how much of it the following camera shows
 const FULL = { y: 9.05, tilt: 1.05, dist: 34, half: 34 * Math.tan(0.555 / 2) };
 const ZOOM = 0.72;
