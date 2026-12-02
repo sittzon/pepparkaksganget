@@ -14,7 +14,7 @@ import { attachWebSockets } from './fieldkit/server/sockets.js';
 import { startLoop } from './fieldkit/server/loop.js';
 import { Room } from './room.js';
 import { LEVELS } from './shared/levels.js';
-import { TICK_RATE, MAX_PLAYERS, PHASE } from './shared/protocol.js';
+import { TICK_RATE, MAX_DEVICES, PHASE } from './shared/protocol.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ENGINE = join(HERE, 'fieldkit');
 // only the engine folders the page imports, so the service worker doesn't download the rest
@@ -50,7 +50,7 @@ export function createGameServer({ port = 8080, host = '0.0.0.0', dev = false, p
     statics.serve(req, res, pathname);
   });
   // (a family's devices often share one address behind the router)
-  const sockets = attachWebSockets(server, { path: '/ws', maxPerIp: MAX_PLAYERS + 3, onConnection: (ws) => room.connect(ws) });
+  const sockets = attachWebSockets(server, { path: '/ws', maxPerIp: MAX_DEVICES + 2, onConnection: (ws) => room.connect(ws) });
   const loop = startLoop({ rate: TICK_RATE, step: () => room.update(), bytes: () => room.stats.bytesTotal, log });
   return new Promise((resolve) => server.listen(port, host, () => resolve({
     server, room, port: server.address().port,

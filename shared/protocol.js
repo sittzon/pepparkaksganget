@@ -11,7 +11,8 @@ import { Writer } from '../fieldkit/wire/codec.js';
 
 export const VERSION = 5;            // bump when a message changes: an old page is told to reload
 export const TICK_RATE = 20, TICK_MS = 1000 / TICK_RATE, SNAPSHOT_EVERY = 1;
-export const MAX_PLAYERS = 3;
+export const MAX_PLAYERS = 3;    // gingerbread men: the seats
+export const MAX_DEVICES = 8;    // devices in the room (one without a man just watches, and blocks nobody)
 
 // device -> server
 export const C = { HELLO: 1, STATE: 2, ACK: 3, PING: 4, PICK: 5, OUTFIT: 6, READY: 7, GRAB: 8, AGAIN: 9, PROGRESS: 10, CHOOSE: 11 };

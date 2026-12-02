@@ -125,7 +125,7 @@ body.touch.play #pad{display:flex}
 #pad #jump{width:clamp(96px,30vw,150px);height:clamp(96px,30vw,150px);border-radius:50%;background:var(--tie);color:#fff}
 #pad button.down{transform:translateY(3px);box-shadow:0 1px 0 var(--ink);filter:brightness(.92)}
 body.portrait #pad{margin-top:auto;margin-bottom:28px}
-body.landscape.touch #pad{position:fixed;left:calc(var(--sl) + 14px);right:calc(var(--sr) + 14px);bottom:calc(var(--sb) + 14px);max-width:none;pointer-events:none}
+body.landscape.touch #pad{position:fixed;left:calc(var(--sl) + 14px);right:calc(var(--sr) + 14px);bottom:calc(var(--sb) + 14px);width:auto;max-width:none;padding:0;pointer-events:none}
 body.landscape.touch #pad button{pointer-events:auto;opacity:.55;width:clamp(72px,12vw,110px);height:clamp(72px,12vw,110px)}
 body.landscape.touch #pad #jump{width:clamp(84px,14vw,130px);height:clamp(84px,14vw,130px)}
 #keys{position:absolute;left:50%;bottom:2cqh;transform:translateX(-50%);display:none;gap:2cqw;align-items:center;background:rgba(255,244,226,.92);border:3px solid var(--ink);border-radius:16px;padding:.8cqh 1.6cqw;font-size:clamp(11px,1.5cqw,18px);pointer-events:none;transition:opacity 1s}

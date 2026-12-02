@@ -12,7 +12,7 @@
 import { randomBytes } from 'node:crypto';
 import { Reader, Writer } from './fieldkit/wire/codec.js';
 import { EventQueue, SnapshotSession, createNetStats } from './fieldkit/server/session.js';
-import { VERSION, MAX_PLAYERS, C, S, E, PHASE, POSE, FLAG, NO_STATE, NOBODY, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, PIG_BONUS, canStart, HATS, EYES, FACES, CHARS, readState, writeCommon } from './shared/protocol.js';
+import { VERSION, MAX_DEVICES, C, S, E, PHASE, POSE, FLAG, NO_STATE, NOBODY, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, PIG_BONUS, canStart, HATS, EYES, FACES, CHARS, readState, writeCommon } from './shared/protocol.js';
 import { W, LEVELS, pigHiddenAt, pigSpot, PIG_REACH, PAN_LEFT, candlesLit, HOUSE, houseDone } from './shared/levels.js';
 import { BODY } from './shared/physics.js';
 
@@ -209,12 +209,13 @@ export class Room {
   update() {
     this.tick++;
     if (!this.players.size) { if (this.phase !== PHASE.LOBBY) this.toLobby(); this.events.reset(); return; }
-    const cast = this.cast(), online = [...this.players.values()].filter((p) => p.conn);
+    // everyone with a gingerbread man must be ready; a device that hasn't picked one doesn't hold the others up
+    const cast = this.cast(), allReady = cast.length > 0 && cast.every((p) => p.ready);
     if (this.phase === PHASE.LOBBY) {
       if (!canStart(this.startAt, this.doneMask())) this.startAt = 0;   // (whoever had finished the level before it left)
-      if (cast.length && online.every((p) => p.char >= 0 && p.ready)) this.setPhase(PHASE.COUNT);
+      if (allReady) this.setPhase(PHASE.COUNT);
     } else if (this.phase === PHASE.COUNT) {
-      if (!cast.length || !online.every((p) => p.char >= 0 && p.ready)) this.setPhase(PHASE.LOBBY);
+      if (!allReady) this.setPhase(PHASE.LOBBY);
       else if (this.seconds() >= COUNT_SECONDS) this.startLevel(canStart(this.startAt, this.doneMask()) ? this.startAt : 0, true);
     } else if (this.phase === PHASE.PLAY) {
       if (!cast.length) this.toLobby(); else this.play();
@@ -266,7 +267,7 @@ export class Room {
         p = [...this.players.values()].find((q) => q.token === token) || null;
         if (p) { p.conn = conn; p.grace = false; p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats }); }   // back after a drop
         else {
-          if (this.players.size >= MAX_PLAYERS) { conn.send(new Writer(16).u8(S.KICK).str('full').bytes()); return conn.close(4003, 'full'); }
+          if (this.players.size >= MAX_DEVICES) { conn.send(new Writer(16).u8(S.KICK).str('full').bytes()); return conn.close(4003, 'full'); }
           p = this.add(conn);
           this.events.push().u8(E.JOINED).u8(p.id);
         }
@@ -275,12 +276,11 @@ export class Room {
     });
     conn.on('close', () => {
       if (!p || p.conn !== conn) return;
-      const gone = p; gone.conn = null; gone.grace = true;
-      setTimeout(() => {
-        if (gone.conn || this.players.get(gone.id) !== gone) return;
-        this.players.delete(gone.id);
-        this.events.push().u8(E.LEFT).u8(gone.id);
-      }, GRACE_MS).unref?.();
+      const gone = p; gone.conn = null;
+      const leave = () => { this.players.delete(gone.id); this.events.push().u8(E.LEFT).u8(gone.id); };
+      if (gone.char < 0) return leave();   // (no man to keep: just gone)
+      gone.grace = true;   // keeps his man a moment, in case he comes straight back
+      setTimeout(() => { if (!gone.conn && this.players.get(gone.id) === gone) leave(); }, GRACE_MS).unref?.();
     });
   }
 }

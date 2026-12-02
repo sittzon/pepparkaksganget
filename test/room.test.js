@@ -49,9 +49,16 @@ test('the lobby: one man each, and the count starts when everyone is ready', () 
   assert.equal(room.phase, PHASE.PLAY); assert.equal(room.level, 0);
 });
 
-test('a fourth device is told the game is full; an old one to reload', () => {
+test('a fourth device can join and watch; past eight the room is full; an old page is told to reload', async () => {
+  const { MAX_DEVICES } = await import('../shared/protocol.js');
   const room = new Room();
-  for (let i = 0; i < 3; i++) join(room);
+  const ps = [0, 1, 2].map((ch) => { const p = join(room); p.c.msg(pickMessage(ch)); p.c.msg(readyMessage(true)); return p; });
+  const watcher = join(room);
+  assert.ok(room.players.has(watcher.id));
+  ticks(room, 2);
+  assert.equal(room.phase, PHASE.COUNT, 'a device without a man holds nobody up');
+  for (let i = 4; i < MAX_DEVICES; i++) join(room);
+  void ps;
   const c = new FakeConn(); room.connect(c); c.msg(helloMessage(''));
   assert.equal(c.sent[0][0], S.KICK);
   const old = new FakeConn(); room.connect(old); old.msg(new Writer(8).u8(C.HELLO).u8(VERSION + 1).str('').bytes());
@@ -282,4 +289,13 @@ test('the level map: a level opens once someone here finished the one before; th
   for (const p of [a, b]) { p.c.msg(pickMessage(p === a ? 0 : 1)); p.c.msg(readyMessage(true)); }
   ticks(room, COUNT_SECONDS * TICK_RATE + 2);
   assert.equal(room.phase, PHASE.PLAY); assert.equal(room.level, 3); assert.equal(room.bank, 0, 'a fresh jar');
+});
+
+test("a device without a man is gone at once when it closes; one with a man keeps it a moment", () => {
+  const room = new Room();
+  const a = join(room), b = join(room);
+  b.c.msg(pickMessage(1));
+  a.c.close(); b.c.close();
+  assert.ok(!room.players.has(a.id), 'gone');
+  assert.ok(room.players.has(b.id), 'kept for a moment');
 });
