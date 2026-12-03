@@ -5,3 +5,5 @@ test
 fieldkit/test
 fieldkit/examples
 *.md
+.env
+compose.override.yaml

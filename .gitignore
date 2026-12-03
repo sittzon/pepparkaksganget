@@ -2,3 +2,6 @@ node_modules/
 .DS_Store
 *.log
 .env
+
+# this server's docker compose settings and secrets
+compose.override.yaml
