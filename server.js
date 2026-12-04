@@ -32,7 +32,8 @@ export function createGameServer({ port = 8080, host = '0.0.0.0', dev = false, p
   const statics = createStaticHost({
     mounts: [...ENGINE_PARTS.map((d) => [`/fieldkit/${d}/`, join(ENGINE, d)]), ['/shared/', join(HERE, 'shared')], ['/', join(HERE, 'public')]],
     dev, log, headers: SECURITY_HEADERS,
-    sw: { name: 'pepparkaksganget', bypass: ['/healthz', '/api', '/ws'] },
+    // (the sound files, 8 MB with the music, are fetched when first played, not all before the game can start)
+    sw: { name: 'pepparkaksganget', bypass: ['/healthz', '/api', '/ws'], lazy: ['/sounds/'] },
   });
   const server = http.createServer((req, res) => {
     const pathname = requestPath(req);

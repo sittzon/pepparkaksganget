@@ -274,6 +274,7 @@ function onSnap(was, s) {
     for (let i = 0; i < stars; i++) setTimeout(() => audio.lit(), 250 + i * 220);
   }
   body.classList.toggle('finale', s.phase === PHASE.FINALE);
+  audio.setScene(s.phase === PHASE.FINALE ? 'finale' : playing ? 'play' : 'lobby');   // (which music)
   document.documentElement.style.setProperty('--tie', mine >= 0 ? CHARS[mine].tie : '#9A5622');
   renderMap(s);
   curtain(was, s);

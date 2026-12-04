@@ -47,7 +47,7 @@ export class Game {
   }
   event(kind, e) {
     if (kind === 'grab') { if (e.char !== this.myChar()) { this.audio.friendPick(); const a = this.animFor(this.idOf(e.char)); if (a && e.char === 2) a.spinT = 0.6; } }
-    else if (kind === 'press') this.audio.press();
+    else if (kind === 'press') { if (LEVELS[this.S?.level]?.theme === 'house' && e.char !== 255) this.audio.carry(); else this.audio.press(); }   // (at the house: a gumdrop onto the head)
     else if (kind === 'lit') this.audio.lit();
     else if (kind === 'star') this.audio.star();
     else if (kind === 'clear') this.audio.clear();

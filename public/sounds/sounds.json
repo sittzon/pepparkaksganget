@@ -1,0 +1,166 @@
+{
+ "formats": [
+  "ogg",
+  "m4a"
+ ],
+ "note": "generated with Stable Audio 3 (audio-studio MCP); takes and seeds in the .json sidecars of ~/audio-studio-mcp/outputs",
+ "sounds": {
+  "jump": {
+   "files": [
+    "jump"
+   ],
+   "gain": 1,
+   "rate": 0.05,
+   "spread": 0.08
+  },
+  "land": {
+   "files": [
+    "land"
+   ],
+   "gain": 1,
+   "rate": 0.05,
+   "spread": 0.08
+  },
+  "pick": {
+   "files": [
+    "pick"
+   ],
+   "gain": 1,
+   "rate": 0.05,
+   "spread": 0.08
+  },
+  "boing": {
+   "files": [
+    "boing"
+   ],
+   "gain": 1,
+   "rate": 0.05,
+   "spread": 0.08
+  },
+  "pop": {
+   "files": [
+    "pop"
+   ],
+   "gain": 1,
+   "rate": 0.05,
+   "spread": 0.08
+  },
+  "float": {
+   "files": [
+    "float"
+   ],
+   "gain": 1,
+   "rate": 0.05,
+   "spread": 0.08
+  },
+  "press": {
+   "files": [
+    "press"
+   ],
+   "gain": 1,
+   "rate": 0.05,
+   "spread": 0.08
+  },
+  "lit": {
+   "files": [
+    "lit"
+   ],
+   "gain": 1,
+   "rate": 0.05,
+   "spread": 0.08
+  },
+  "oink": {
+   "files": [
+    "oink"
+   ],
+   "gain": 1,
+   "rate": 0.0,
+   "spread": 0.08
+  },
+  "whee": {
+   "files": [
+    "whee"
+   ],
+   "gain": 1,
+   "rate": 0.05,
+   "spread": 0.08
+  },
+  "purr": {
+   "files": [
+    "purr"
+   ],
+   "gain": 1,
+   "rate": 0.0,
+   "spread": 0.08
+  },
+  "star": {
+   "files": [
+    "star"
+   ],
+   "gain": 1,
+   "rate": 0.05,
+   "spread": 0.08
+  },
+  "climb": {
+   "files": [
+    "climb"
+   ],
+   "gain": 1,
+   "rate": 0.05,
+   "spread": 0.08
+  },
+  "tap": {
+   "files": [
+    "tap"
+   ],
+   "gain": 1,
+   "rate": 0.05,
+   "spread": 0.08
+  },
+  "carry": {
+   "files": [
+    "carry"
+   ],
+   "gain": 1,
+   "rate": 0.05,
+   "spread": 0.08
+  },
+  "joined": {
+   "files": [
+    "joined"
+   ],
+   "gain": 1,
+   "rate": 0.05,
+   "spread": 0.08
+  },
+  "fanfare": {
+   "files": [
+    "fanfare"
+   ],
+   "gain": 1,
+   "rate": 0.0,
+   "spread": 0.08
+  }
+ },
+ "music_play": {
+  "file": "music_play",
+  "loopStart": 0,
+  "loopEnd": 88.0,
+  "samples": 4224000,
+  "gain": 1
+ },
+ "music_lobby": {
+  "file": "music_lobby",
+  "loopStart": 0,
+  "loopEnd": 87.5,
+  "samples": 4200000,
+  "gain": 1
+ },
+ "music_finale": {
+  "file": "music_finale",
+  "loopStart": 0,
+  "loopEnd": 40.0,
+  "samples": 1920000,
+  "gain": 1
+ }
+}
