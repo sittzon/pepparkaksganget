@@ -11,7 +11,7 @@
    buttons are: a phone held upright has the game on top and big thumb buttons below; on its side the game fills the
    screen and see-through buttons sit in the corners; a computer has no buttons (arrows / WASD and space). The frame
    round the game is the player's tie colour. Every button is at least 72 px on a phone, and none needs reading. */
-:root{--ink:#3B2314;--cream:#FFF4E2;--tie:#9A5622;--sl:env(safe-area-inset-left);--sr:env(safe-area-inset-right);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+:root{--cqw:1vw;--cqh:1vh;--ink:#3B2314;--cream:#FFF4E2;--tie:#9A5622;--sl:env(safe-area-inset-left);--sr:env(safe-area-inset-right);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#3B2314;color:var(--ink);font:600 16px/1.25 Nunito,"Avenir Next","Segoe UI",system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 #app{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(var(--st) + 6px) calc(var(--sr) + 6px) calc(var(--sb) + 6px) calc(var(--sl) + 6px);gap:8px}
@@ -26,25 +26,25 @@ button svg{width:70%;height:70%;pointer-events:none}
 h1,h2{font-family:"Baloo 2",Nunito,system-ui,sans-serif;font-weight:800;margin:0}
 
 /* name pills over the men */
-#tags .tag{position:absolute;transform:translate(-50%,-100%);padding:2px 10px;border:2.5px solid var(--ink);border-radius:999px;font-size:clamp(10px,1.4cqw,16px);font-weight:800;color:#fff;white-space:nowrap;pointer-events:none}
+#tags .tag{position:absolute;transform:translate(-50%,-100%);padding:2px 10px;border:2.5px solid var(--ink);border-radius:999px;font-size:clamp(10px,calc(1.4*var(--cqw)),16px);font-weight:800;color:#fff;white-space:nowrap;pointer-events:none}
 #tags .tag.me{box-shadow:0 0 0 3px #fff}
 /* the hint pictures: a bubble over each arrow, saying what to do there */
-#hints .hb{position:absolute;transform:translate(-50%,-100%);width:clamp(60px,10.5cqw,128px);height:clamp(60px,10.5cqw,128px);padding:4px;background:#fff;border:3px solid var(--ink);border-radius:50%;box-shadow:0 3px 0 var(--ink);pointer-events:none;animation:hbIn .35s ease-out}
+#hints .hb{position:absolute;transform:translate(-50%,-100%);width:clamp(60px,calc(10.5*var(--cqw)),128px);height:clamp(60px,calc(10.5*var(--cqw)),128px);padding:4px;background:#fff;border:3px solid var(--ink);border-radius:50%;box-shadow:0 3px 0 var(--ink);pointer-events:none;animation:hbIn .35s ease-out}
 #hints .hb::after{content:"";position:absolute;left:50%;bottom:-11px;transform:translateX(-50%);border:8px solid transparent;border-top:9px solid var(--ink)}
 #hints .hb svg{width:100%;height:100%}
 @keyframes hbIn{from{transform:translate(-50%,-100%) scale(.3);opacity:0}}
-#stage{container-type:size}
+#stage{container-type:size}   /* (--cqw / --cqh: a hundredth of the stage, set by app.js: Safari 15 has no container units) */
 
 /* the corner badges and the jar */
 #hud{display:none}
 body.play #hud{display:block}
-#hudrow{position:absolute;left:1.2cqw;top:1.4cqh;display:flex;gap:1cqw;align-items:center}
-#jar{display:flex;align-items:center;gap:.4cqw;background:rgba(255,244,226,.9);border:3px solid var(--ink);border-radius:999px;padding:.4cqh 1.4cqw .4cqh .5cqw;font:800 clamp(16px,2.6cqw,34px)/1 "Baloo 2",Nunito,sans-serif}
-#jar svg{width:clamp(26px,4cqw,52px);height:clamp(26px,4cqw,52px)}
+#hudrow{position:absolute;left:calc(1.2*var(--cqw));top:calc(1.4*var(--cqh));display:flex;gap:calc(1*var(--cqw));align-items:center}
+#jar{display:flex;align-items:center;gap:calc(.4*var(--cqw));background:rgba(255,244,226,.9);border:3px solid var(--ink);border-radius:999px;padding:calc(.4*var(--cqh)) calc(1.4*var(--cqw)) calc(.4*var(--cqh)) calc(.5*var(--cqw));font:800 clamp(16px,calc(2.6*var(--cqw)),34px)/1 "Baloo 2",Nunito,sans-serif}
+#jar svg{width:clamp(26px,calc(4*var(--cqw)),52px);height:clamp(26px,calc(4*var(--cqw)),52px)}
 #jar.pop{animation:pop .3s}
 @keyframes pop{50%{transform:scale(1.15)}}
-#badges{display:flex;gap:.6cqw}
-.badge{position:relative;width:clamp(30px,4.6cqw,58px);height:clamp(30px,4.6cqw,58px)}
+#badges{display:flex;gap:calc(.6*var(--cqw))}
+.badge{position:relative;width:clamp(30px,calc(4.6*var(--cqw)),58px);height:clamp(30px,calc(4.6*var(--cqw)),58px)}
 .badge svg{width:100%;height:100%}
 .badge.away{opacity:.3}
 .badge.me::after{content:"";position:absolute;inset:-5px;border:3px solid #fff;border-radius:50%}
@@ -55,42 +55,44 @@ body.play #hud{display:block}
 /* the lobby: three cards under the three men, then the wardrobe, then waiting for the others */
 #lobby{display:none}
 body.lobby #lobby{display:block}
-.pick{position:absolute;bottom:4cqh;transform:translateX(-50%);width:18cqw;min-height:72px;height:11cqh;flex-direction:column;gap:2px;font:800 clamp(16px,2.8cqw,36px)/1 "Baloo 2",Nunito,sans-serif;background:var(--c);color:#fff;text-shadow:0 2px 0 rgba(59,35,20,.5)}
+.pick{position:absolute;bottom:calc(4*var(--cqh));transform:translateX(-50%);width:calc(18*var(--cqw));min-height:72px;height:calc(11*var(--cqh));flex-direction:column;gap:2px;font:800 clamp(16px,calc(2.8*var(--cqw)),36px)/1 "Baloo 2",Nunito,sans-serif;background:var(--c);color:#fff;text-shadow:0 2px 0 rgba(59,35,20,.5)}
+/* (pressed: down a little, still centred; the plain button:active would drop the centring and slide it from under the finger) */
+.pick:active{transform:translateX(-50%) translateY(3px)}
 .pick .who{font-size:.55em;opacity:.9}
 .pick.taken{background:#B9AFA6;color:#fff}
 .pick.taken .tick{display:inline-flex}
 .pick .tick{display:none;position:absolute;right:-12px;top:-12px;width:40px;height:40px;border-radius:50%;background:#2F9E6A;border:3px solid var(--ink);color:#fff}
 .pick .tick svg{width:100%;height:100%}
 .pick.mine{box-shadow:0 0 0 5px #fff,0 4px 0 5px var(--ink)}
-.hit{position:absolute;bottom:17cqh;transform:translateX(-50%);width:16cqw;height:50cqh;background:transparent;border:0;box-shadow:none}
+.hit{position:absolute;bottom:calc(17*var(--cqh));transform:translateX(-50%);width:calc(16*var(--cqw));height:calc(50*var(--cqh));background:transparent;border:0;box-shadow:none}
 .hit:active{transform:translateX(-50%)}
-#title{position:absolute;left:0;right:0;top:3cqh;text-align:center;pointer-events:none}
-#title h1{font-size:clamp(22px,5cqw,64px);color:var(--ink);text-shadow:0 3px 0 #fff}
-#title p{margin:.4cqh 0 0;font-size:clamp(12px,1.8cqw,22px)}
-#net{position:absolute;right:1.2cqw;bottom:1cqh;text-align:right;font-size:clamp(10px,1.3cqw,15px);opacity:.85;pointer-events:none;max-width:60%}
+#title{position:absolute;left:0;right:0;top:calc(3*var(--cqh));text-align:center;pointer-events:none}
+#title h1{font-size:clamp(22px,calc(5*var(--cqw)),64px);color:var(--ink);text-shadow:0 3px 0 #fff}
+#title p{margin:calc(.4*var(--cqh)) 0 0;font-size:clamp(12px,calc(1.8*var(--cqw)),22px)}
+#net{position:absolute;right:calc(1.2*var(--cqw));bottom:calc(1*var(--cqh));text-align:right;font-size:clamp(10px,calc(1.3*var(--cqw)),15px);opacity:.85;pointer-events:none;max-width:60%}
 
-#wardrobe{position:absolute;right:2cqw;top:4cqh;bottom:4cqh;width:44cqw;background:rgba(255,244,226,.96);border:3px solid var(--ink);border-radius:24px;box-shadow:6px 6px 0 var(--ink);padding:1.6cqh 1.4cqw;display:none;flex-direction:column;gap:1.2cqh}
+#wardrobe{position:absolute;right:calc(2*var(--cqw));top:calc(4*var(--cqh));bottom:calc(4*var(--cqh));width:calc(44*var(--cqw));background:rgba(255,244,226,.96);border:3px solid var(--ink);border-radius:24px;box-shadow:6px 6px 0 var(--ink);padding:calc(1.6*var(--cqh)) calc(1.4*var(--cqw));display:none;flex-direction:column;gap:calc(1.2*var(--cqh))}
 body.dress #wardrobe{display:flex}
 body.dress .pick,body.dress .hit,body.dress #title{display:none}
-.tabs{display:flex;gap:1cqw}
-.tabs button{flex:1;height:max(56px,10cqh);background:#fff}
+.tabs{display:flex;gap:calc(1*var(--cqw))}
+.tabs button{flex:1;height:max(56px,calc(10*var(--cqh)));background:#fff}
 .tabs button[aria-selected=true]{background:#FFE3A8;box-shadow:0 0 0 3px var(--ink) inset,0 4px 0 var(--ink)}
-.items{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:1cqw;align-content:start;overflow:auto;padding:4px}
+.items{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:calc(1*var(--cqw));align-content:start;overflow:auto;padding:4px}
 .items button{aspect-ratio:1;min-height:56px;background:#fff}
 .items button[aria-pressed=true]{background:#D7F0E2;box-shadow:0 0 0 4px #2F9E6A inset,0 4px 0 var(--ink)}
-.row{display:flex;gap:1cqw}
-.row button{height:max(64px,11cqh)}
-#dice{width:max(64px,11cqh);flex:none}
-#back{width:max(64px,11cqh);flex:none}
-#done{flex:1;background:#2F9E6A;color:#fff;font:800 clamp(18px,3cqw,38px)/1 "Baloo 2",Nunito,sans-serif;text-shadow:0 2px 0 rgba(59,35,20,.4)}
+.row{display:flex;gap:calc(1*var(--cqw))}
+.row button{height:max(64px,calc(11*var(--cqh)))}
+#dice{width:max(64px,calc(11*var(--cqh)));flex:none}
+#back{width:max(64px,calc(11*var(--cqh)));flex:none}
+#done{flex:1;background:#2F9E6A;color:#fff;font:800 clamp(18px,calc(3*var(--cqw)),38px)/1 "Baloo 2",Nunito,sans-serif;text-shadow:0 2px 0 rgba(59,35,20,.4)}
 #done svg{width:1.3em;height:1.3em}
 
-#waiting{position:absolute;left:0;right:0;top:3cqh;display:none;justify-content:center;gap:2cqw;pointer-events:none}
+#waiting{position:absolute;left:0;right:0;top:calc(3*var(--cqh));display:none;justify-content:center;gap:calc(2*var(--cqw));pointer-events:none}
 body.wait #waiting{display:flex}
 body.wait #title,body.wait .pick,body.wait .hit,body.wait #wardrobe{display:none}
-#waiting .badge{width:clamp(40px,7cqw,90px);height:clamp(40px,7cqw,90px)}
+#waiting .badge{width:clamp(40px,calc(7*var(--cqw)),90px);height:clamp(40px,calc(7*var(--cqw)),90px)}
 #waiting .badge.ready .ok{display:block}
-#unready{position:absolute;left:2cqw;bottom:3cqh;width:max(64px,11cqh);height:max(64px,11cqh);display:none}
+#unready{position:absolute;left:calc(2*var(--cqw));bottom:calc(3*var(--cqh));width:max(64px,calc(11*var(--cqh)));height:max(64px,calc(11*var(--cqh)));display:none}
 body.wait #unready{display:inline-flex}
 /* the waiting lobby: who is where, and the start button everyone presses */
 #waiting .badge.dressing{opacity:.45}
@@ -102,23 +104,24 @@ body.wait #unready{display:inline-flex}
 #waiting .badge .go{position:absolute;left:-6px;bottom:-6px;width:55%;height:55%;background:#2F9E6A;color:#fff;border:2.5px solid var(--ink);border-radius:50%;display:none;padding:2px}
 #waiting .badge.go .go{display:block}#waiting .badge.go .ok{display:none}
 #waiting .badge .go svg{width:100%;height:100%}
-#go{position:absolute;left:50%;bottom:4cqh;transform:translateX(-50%);min-width:max(200px,34cqw);height:max(72px,15cqh);display:none;background:#2F9E6A;color:#fff;font:800 clamp(20px,3.6cqw,44px)/1 "Baloo 2",Nunito,sans-serif;text-shadow:0 2px 0 rgba(59,35,20,.4);padding:0 2.4cqw;gap:1.4cqw}
+#go{position:absolute;left:50%;bottom:calc(4*var(--cqh));transform:translateX(-50%);min-width:max(200px,calc(34*var(--cqw)));height:max(72px,calc(15*var(--cqh)));display:none;background:#2F9E6A;color:#fff;font:800 clamp(20px,calc(3.6*var(--cqw)),44px)/1 "Baloo 2",Nunito,sans-serif;text-shadow:0 2px 0 rgba(59,35,20,.4);padding:0 calc(2.4*var(--cqw));gap:calc(1.4*var(--cqw))}
 body.wait:not(.count) #go{display:inline-flex}
+body.wait.lonely #go{display:none}
 #go:active{transform:translateX(-50%) translateY(3px)}
 #go svg{width:auto;height:76%}
 #go[aria-pressed=true]{background:#FFF4E2;color:var(--ink);text-shadow:none;box-shadow:0 0 0 4px #2F9E6A inset,0 4px 0 var(--ink)}
 #go.nudge{animation:nudge 1s ease-in-out infinite}
 @keyframes nudge{50%{transform:translateX(-50%) scale(1.07)}}
-#waitmsg{position:absolute;left:0;right:0;top:15.5cqh;text-align:center;font:800 clamp(14px,2.6cqw,30px)/1.2 "Baloo 2",Nunito,sans-serif;color:var(--ink);text-shadow:0 2px 0 #fff;display:none;pointer-events:none}
+#waitmsg{position:absolute;left:0;right:0;top:calc(15.5*var(--cqh));text-align:center;font:800 clamp(14px,calc(2.6*var(--cqw)),30px)/1.2 "Baloo 2",Nunito,sans-serif;color:var(--ink);text-shadow:0 2px 0 #fff;display:none;pointer-events:none}
 body.wait:not(.count) #waitmsg{display:block}
-body.wait #map{top:23cqh}
-#count{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font:800 32cqh/1 "Baloo 2",Nunito,sans-serif;color:#fff;-webkit-text-stroke:6px var(--ink);text-shadow:0 10px 0 var(--ink);pointer-events:none}
+body.wait #map{top:calc(23*var(--cqh))}
+#count{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font:800 calc(32*var(--cqh))/1 "Baloo 2",Nunito,sans-serif;color:#fff;-webkit-text-stroke:6px var(--ink);text-shadow:0 10px 0 var(--ink);pointer-events:none}
 body.count #count{display:flex}
 
 /* the level map: six stops along a path; finished ones have a star; the chosen one is ringed */
-#map{position:absolute;left:12cqw;right:12cqw;top:22cqh;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+#map{position:absolute;left:calc(12*var(--cqw));right:calc(12*var(--cqw));top:calc(22*var(--cqh));display:flex;justify-content:space-between;align-items:center;pointer-events:none}
 #map .path{position:absolute;left:5%;right:5%;top:50%;border-top:5px dashed rgba(59,35,20,.55)}
-#map .stop{position:relative;width:max(56px,9.5cqw);height:max(56px,9.5cqw);border-radius:50%;background:#FFF4E2;pointer-events:auto;padding:0}
+#map .stop{position:relative;width:max(56px,calc(9.5*var(--cqw)));height:max(56px,calc(9.5*var(--cqw)));border-radius:50%;background:#FFF4E2;pointer-events:auto;padding:0}
 #map .stop svg{width:78%;height:78%}
 #map .stop[aria-pressed=true]{box-shadow:0 0 0 5px #fff,0 0 0 8px var(--ink),0 4px 0 8px var(--ink);animation:bob 1s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-6px)}}
@@ -132,32 +135,32 @@ body.play.lobby #map{display:none}
 /* between levels: a circle closing on your man, a card for where the gang goes next, the circle opening again */
 #iris{position:absolute;inset:0;z-index:5;background:#3B2314;-webkit-mask:radial-gradient(circle at var(--ix) var(--iy),transparent var(--ir),#000 calc(var(--ir) + 1px));mask:radial-gradient(circle at var(--ix) var(--iy),transparent var(--ir),#000 calc(var(--ir) + 1px));pointer-events:none}
 #iris[hidden]{display:none}
-#iris .card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.5cqh;color:#FFF4E2;opacity:0;transform:scale(.8);transition:opacity .25s,transform .35s cubic-bezier(.3,1.6,.6,1)}
+#iris .card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(2.5*var(--cqh));color:#FFF4E2;opacity:0;transform:scale(.8);transition:opacity .25s,transform .35s cubic-bezier(.3,1.6,.6,1)}
 #iris.shut .card{opacity:1;transform:none}
-#iris .pic{width:26cqh;height:26cqh;border-radius:50%;background:#FFF4E2;border:5px solid #FFF4E2;box-shadow:0 0 0 6px #9A5622;display:flex;align-items:center;justify-content:center;animation:bob 1.2s ease-in-out infinite}
+#iris .pic{width:calc(26*var(--cqh));height:calc(26*var(--cqh));border-radius:50%;background:#FFF4E2;border:5px solid #FFF4E2;box-shadow:0 0 0 6px #9A5622;display:flex;align-items:center;justify-content:center;animation:bob 1.2s ease-in-out infinite}
 #iris .pic svg{width:80%;height:80%}
-#iris h2{font-size:clamp(24px,7cqh,64px);text-shadow:0 3px 0 #000}
-#iris .dots{display:flex;gap:1.6cqh}
-#iris .dots i{width:2.6cqh;height:2.6cqh;min-width:10px;min-height:10px;border-radius:50%;background:rgba(255,244,226,.25);border:2px solid #FFF4E2}
+#iris h2{font-size:clamp(24px,calc(7*var(--cqh)),64px);text-shadow:0 3px 0 #000}
+#iris .dots{display:flex;gap:calc(1.6*var(--cqh))}
+#iris .dots i{width:calc(2.6*var(--cqh));height:calc(2.6*var(--cqh));min-width:10px;min-height:10px;border-radius:50%;background:rgba(255,244,226,.25);border:2px solid #FFF4E2}
 #iris .dots i.done{background:#F2C230}
 #iris .dots i.here{background:#FFF4E2;transform:scale(1.35)}
 /* sprinkles flying to the jar */
 #flyers i{position:absolute;width:12px;height:5px;border-radius:3px;border:1.5px solid #3B2314;margin:-3px 0 0 -6px}
 
 /* level clear, the finale */
-#cleared{display:none;position:absolute;left:0;right:0;top:10cqh;justify-content:center;gap:2cqw;pointer-events:none}
+#cleared{display:none;position:absolute;left:0;right:0;top:calc(10*var(--cqh));justify-content:center;gap:calc(2*var(--cqw));pointer-events:none}
 body.cleared #cleared{display:flex}
-#cleared svg{width:13cqw;height:13cqw;animation:starIn .6s backwards}
+#cleared svg{width:calc(13*var(--cqw));height:calc(13*var(--cqw));animation:starIn .6s backwards}
 #cleared svg.dim{filter:grayscale(1) brightness(1.4);opacity:.45}
-#mute{position:absolute;right:1.2cqw;top:1.4cqh;z-index:4;width:max(44px,7cqh);height:max(44px,7cqh);border-radius:50%;padding:4px;background:rgba(255,244,226,.92)}
+#mute{position:absolute;right:calc(1.2*var(--cqw));top:calc(1.4*var(--cqh));z-index:4;width:max(44px,calc(7*var(--cqh)));height:max(44px,calc(7*var(--cqh)));border-radius:50%;padding:4px;background:rgba(255,244,226,.92)}
 #mute svg{width:80%;height:80%}
-#cleared svg:nth-child(2){animation-delay:.2s;transform:translateY(-3cqh)}
+#cleared svg:nth-child(2){animation-delay:.2s;transform:translateY(calc(-3*var(--cqh)))}
 #cleared svg:nth-child(3){animation-delay:.4s}
 @keyframes starIn{from{transform:scale(0) rotate(-90deg);opacity:0}}
-#finale{display:none;position:absolute;left:3cqw;top:4cqh;flex-direction:column;gap:2cqh;align-items:flex-start}
+#finale{display:none;position:absolute;left:calc(3*var(--cqw));top:calc(4*var(--cqh));flex-direction:column;gap:calc(2*var(--cqh));align-items:flex-start}
 body.finale #finale{display:flex}
-#finale h2{font-size:clamp(22px,4.4cqw,56px);color:#fff;text-shadow:0 3px 0 var(--ink)}
-#again{width:max(80px,16cqh);height:max(80px,16cqh);background:#2F9E6A;color:#fff}
+#finale h2{font-size:clamp(22px,calc(4.4*var(--cqw)),56px);color:#fff;text-shadow:0 3px 0 var(--ink)}
+#again{width:max(80px,calc(16*var(--cqh)));height:max(80px,calc(16*var(--cqh)));background:#2F9E6A;color:#fff}
 
 /* controls: below the game held upright, in the corners on its side, none on a computer */
 #pad{display:none;width:100%;max-width:640px;justify-content:space-between;align-items:center;padding:0 4px;gap:12px}
@@ -170,13 +173,14 @@ body.portrait #pad{margin-top:auto;margin-bottom:28px}
 body.landscape.touch #pad{position:fixed;left:calc(var(--sl) + 14px);right:calc(var(--sr) + 14px);bottom:calc(var(--sb) + 14px);width:auto;max-width:none;padding:0;pointer-events:none}
 body.landscape.touch #pad button{pointer-events:auto;opacity:.55;width:clamp(72px,12vw,110px);height:clamp(72px,12vw,110px)}
 body.landscape.touch #pad #jump{width:clamp(84px,14vw,130px);height:clamp(84px,14vw,130px)}
-#keys{position:absolute;left:50%;bottom:2cqh;transform:translateX(-50%);display:none;gap:2cqw;align-items:center;background:rgba(255,244,226,.92);border:3px solid var(--ink);border-radius:16px;padding:.8cqh 1.6cqw;font-size:clamp(11px,1.5cqw,18px);pointer-events:none;transition:opacity 1s}
+#keys{position:absolute;left:50%;bottom:calc(2*var(--cqh));transform:translateX(-50%);display:none;gap:calc(2*var(--cqw));align-items:center;background:rgba(255,244,226,.92);border:3px solid var(--ink);border-radius:16px;padding:calc(.8*var(--cqh)) calc(1.6*var(--cqw));font-size:clamp(11px,calc(1.5*var(--cqw)),18px);pointer-events:none;transition:opacity 1s}
 body.play:not(.touch) #keys{display:flex}
 #keys.gone{opacity:0}
 kbd{display:inline-block;min-width:1.9em;padding:.15em .45em;border:2px solid var(--ink);border-bottom-width:4px;border-radius:7px;background:#fff;font:800 1em/1.2 Nunito,sans-serif;text-align:center}
 /* a phone held upright: the cards and the wardrobe go under the game, where the thumbs are */
 body.portrait #picks{position:fixed;left:calc(var(--sl) + 10px);right:calc(var(--sr) + 10px);top:calc(var(--below) + 14px);display:flex;gap:10px}
 body.portrait .pick{position:relative;bottom:auto;transform:none;flex:1;width:auto;height:110px;font-size:22px}
+body.portrait .pick:active{transform:translateY(3px)}
 body.portrait .hit{display:none}
 body.portrait #wardrobe{position:fixed;left:calc(var(--sl) + 8px);right:calc(var(--sr) + 8px);top:calc(var(--below) + 10px);bottom:calc(var(--sb) + 8px);width:auto;padding:12px;gap:10px}
 body.portrait .tabs button{height:72px}
@@ -201,6 +205,51 @@ body.portrait #waitmsg{position:fixed;top:calc(var(--below) + 16px);color:#FFF4E
 body.portrait.wait #net{display:block}
 #msg{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:var(--cream);border:3px solid var(--ink);border-radius:20px;padding:16px 24px;font-size:20px;display:none;text-align:center;max-width:90vw}
 #msg.on{display:block}
+/* the menu: alone, a new group, or into a friend's group (three pictures) */
+#menu{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:3.2vmin;padding:calc(var(--st) + 12px) calc(var(--sr) + 12px) calc(var(--sb) + 12px) calc(var(--sl) + 12px);background:radial-gradient(ellipse at 50% 45%,rgba(59,35,20,.15),rgba(59,35,20,.72))}
+body.menu #menu{display:flex}
+body.menu #lobby,body.menu #hud,body.menu #pad,body.menu #tags,body.menu #hints,body.menu #msg{display:none!important}
+#menu h1{font-size:clamp(34px,8vmin,84px);color:var(--cream);text-shadow:0 4px 0 var(--ink),0 0 18px rgba(59,35,20,.6);text-align:center;line-height:1}
+#menu .choices{display:flex;gap:3vmin;justify-content:center}
+#menu .choices button{flex-direction:column;width:clamp(120px,25vmin,230px);height:clamp(140px,30vmin,270px);padding:10px;gap:4px;background:var(--cream);font:800 clamp(17px,3.3vmin,30px)/1.05 "Baloo 2",Nunito,sans-serif}
+#menu .choices button svg{width:78%;height:auto;flex:1}
+#menu .choices button:disabled{opacity:.45;cursor:default;transform:none;box-shadow:0 4px 0 var(--ink)}
+#menu .choices #m-solo{background:#FFE6A8}
+#m-note{margin:0;color:var(--cream);font-size:clamp(14px,2.4vmin,20px);text-align:center;max-width:90vw;min-height:1.3em;text-shadow:0 2px 0 var(--ink)}
+#joinpad{display:none;flex-direction:column;align-items:center;gap:2.4vmin}
+#menu.join #joinpad{display:flex}
+#menu.join .choices{display:none}
+#joinpad .slots{display:flex;gap:2vmin}
+#joinpad .slots i{width:clamp(56px,12vmin,104px);height:clamp(56px,12vmin,104px);border:3px dashed var(--cream);border-radius:18px;display:flex;align-items:center;justify-content:center;background:rgba(255,244,226,.12)}
+#joinpad .slots i.on{border:3px solid var(--ink);background:#fff;box-shadow:0 4px 0 var(--ink)}
+#joinpad .slots svg{width:80%;height:80%}
+#joinpad.shake .slots{animation:shake .45s}
+@keyframes shake{20%,60%{transform:translateX(-12px)}40%,80%{transform:translateX(12px)}}
+#joinpad .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:1.8vmin}
+#joinpad .keys button,#joinpad .row button{width:clamp(58px,13vmin,112px);height:clamp(58px,13vmin,112px);padding:4px}
+#joinpad .keys button svg{width:82%;height:82%}
+#joinpad .row{display:flex;gap:1.8vmin}
+/* in a group's lobby: home (back to the menu), and the group's pictures to show the friends */
+#home{position:absolute;left:calc(1.2*var(--cqw));top:calc(1.4*var(--cqh));width:max(44px,calc(7*var(--cqh)));height:max(44px,calc(7*var(--cqh)));border-radius:50%;padding:4px;background:rgba(255,244,226,.92)}
+body.menu #home,body.count #home{display:none}
+#home{z-index:4}
+#home span{display:none;font-weight:800;font-size:clamp(13px,calc(1.6*var(--cqw)),20px);white-space:nowrap}
+#home.ask{width:auto;border-radius:999px;padding:4px 14px 4px 6px;background:#FFE6A8}
+#home.ask span{display:inline}
+#home.ask svg{width:auto;height:80%}
+/* while playing: beside the music button (the jar and the badges have the left corner) */
+body.play #home,body.finale #home{left:auto;right:calc(1.2*var(--cqw) + max(52px,calc(8.4*var(--cqh))))}
+#group{position:absolute;left:calc(1.2*var(--cqw) + max(52px,calc(8.4*var(--cqh))));top:calc(1.4*var(--cqh));display:none;align-items:center;gap:4px;padding:3px 10px 3px 6px;height:max(44px,calc(7*var(--cqh)));background:rgba(255,244,226,.92);border:3px solid var(--ink);border-radius:999px;pointer-events:none}
+#group.on{display:flex}
+#group svg{height:100%;width:auto}
+#group b{font-size:clamp(11px,calc(1.4*var(--cqw)),16px);margin-right:4px}
+body.portrait #menu{justify-content:flex-start;padding-top:calc(var(--below) + 18px);background:none}
+body.portrait #menu h1{font-size:clamp(30px,9vw,48px)}
+@media (orientation:portrait){
+  #menu .choices{flex-direction:column;width:min(86vw,420px)}
+  #menu .choices button{flex-direction:row;width:100%;height:clamp(84px,15vh,130px);justify-content:flex-start;gap:14px;padding:8px 16px}
+  #menu .choices button svg{width:auto;height:90%;flex:none}
+}
 </style>
 </head><body>
 <div id="app">
@@ -227,9 +276,11 @@ body.portrait.wait #net{display:block}
       <button id="go" aria-pressed="false"></button>
       <div id="count"></div>
       <div id="net"></div>
+      <div id="group" aria-label="Gruppens bilder"></div>
     </div>
     <div class="layer" style="pointer-events:none"><div id="cleared"></div></div>
     <button id="mute" aria-pressed="false"></button>
+    <button id="home" aria-label="Till menyn"></button>
     <div id="iris" hidden><div class="card"></div></div>
     <div id="flyers" class="layer" aria-hidden="true"></div>
     <div class="layer"><div id="finale"><h2>Ni kom hem till pepparkakshuset!</h2><button id="again" aria-label="Spela igen"></button></div></div>
@@ -238,6 +289,20 @@ body.portrait.wait #net{display:block}
     <div class="lr"><button id="left" aria-label="Vänster"></button><button id="right" aria-label="Höger"></button></div>
     <button id="jump" aria-label="Hoppa"></button>
   </div>
+</div>
+<div id="menu" role="dialog" aria-label="Hur vill du spela?">
+  <h1>Pepparkaksgänget</h1>
+  <div class="choices">
+    <button id="m-solo"></button>
+    <button id="m-new"></button>
+    <button id="m-join"></button>
+  </div>
+  <div id="joinpad" role="group" aria-label="Tryck kompisens tre bilder">
+    <div class="slots"><i></i><i></i><i></i></div>
+    <div class="keys"></div>
+    <div class="row"><button id="j-back" aria-label="Tillbaka"></button><button id="j-erase" aria-label="Sudda"></button></div>
+  </div>
+  <p id="m-note" aria-live="polite"></p>
 </div>
 <div id="msg" role="status"></div>
 <script type="module" src="/app.js"></script>

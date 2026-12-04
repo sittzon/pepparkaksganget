@@ -142,3 +142,22 @@ export const PLAYING = svg(`<path d="M14 8 L38 24 L14 40Z" fill="currentColor" s
 // the music button
 export const NOTE_ON = svg(`<path d="M18 34 L18 10 L38 6 L38 30" fill="none" stroke="${I}" stroke-width="3.5" stroke-linejoin="round"/><ellipse cx="14" cy="35" rx="6" ry="4.5" fill="${I}"/><ellipse cx="34" cy="31" rx="6" ry="4.5" fill="${I}"/>`);
 export const NOTE_OFF = svg(`<path d="M18 34 L18 10 L38 6 L38 30" fill="none" stroke="#9C8A78" stroke-width="3.5" stroke-linejoin="round"/><ellipse cx="14" cy="35" rx="6" ry="4.5" fill="#9C8A78"/><ellipse cx="34" cy="31" rx="6" ry="4.5" fill="#9C8A78"/><line x1="8" y1="42" x2="42" y2="6" stroke="#C8323C" stroke-width="4" stroke-linecap="round"/>`);
+
+// ---------- the menu and the groups ----------
+// the group code's pictures, in the order of CODE_PICTURES (shared/protocol.js): big, plain and told apart by shape
+// and colour, so a child can say them ("stjärna, gran, vante") and another can tap them in
+export const CODE_ICONS = [
+  svg(star(24, 25, 19, '#F2C230')),
+  svg(`<path d="M24 40 C10 30 6 22 8 15 C10 8 19 7 24 14 C29 7 38 8 40 15 C42 22 38 30 24 40Z" fill="#D9304A" stroke="${I}" stroke-width="2.5" stroke-linejoin="round"/>`),
+  svg(`<path d="M24 5 L36 20 L30 20 L39 31 L28 31 L28 40 L20 40 L20 31 L9 31 L18 20 L12 20Z" fill="#2F9E6A" stroke="${I}" stroke-width="2.5" stroke-linejoin="round"/>`),
+  svg(`<path d="M30 7 A17 17 0 1 0 41 33 A14 14 0 1 1 30 7Z" fill="#F7E7A6" stroke="${I}" stroke-width="2.5" stroke-linejoin="round"/>`),
+  svg(`<path d="M24 7 C15 7 12 15 12 23 L10 33 L38 33 L36 23 C36 15 33 7 24 7Z" fill="#E8A93A" stroke="${I}" stroke-width="2.5" stroke-linejoin="round"/><circle cx="24" cy="37" r="4" fill="#E8A93A" stroke="${I}" stroke-width="2.5"/>`),
+  svg(`<path d="M18 42 L18 15 A7.5 7.5 0 0 1 33 15 L33 19" fill="none" stroke="${I}" stroke-width="9" stroke-linecap="round"/><path d="M18 42 L18 15 A7.5 7.5 0 0 1 33 15 L33 19" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M18 40 L18 34 M18 27 L18 21 M21 10 L25 8 M30 11 L32 14" stroke="#D9304A" stroke-width="5"/>`),
+  svg(`<g stroke="#5AA6D6" stroke-width="4" stroke-linecap="round"><path d="M24 6 L24 42 M8.4 15 L39.6 33 M8.4 33 L39.6 15"/><path d="M19 9 L24 13 L29 9 M19 39 L24 35 L29 39 M8 21 L13 18 L9 13 M40 27 L35 30 L39 35 M8 27 L13 30 L9 35 M40 21 L35 18 L39 13" fill="none" stroke-width="3"/></g>`),
+  svg(`<path d="M14 42 L14 20 C14 10 20 7 26 8 C33 9 35 14 34 20 L34 42Z" fill="#8E4BB8" stroke="${I}" stroke-width="2.5" stroke-linejoin="round"/><path d="M14 22 C9 20 7 26 10 30 L14 31" fill="#8E4BB8" stroke="${I}" stroke-width="2.5" stroke-linejoin="round"/><rect x="12" y="36" width="24" height="7" rx="2" fill="#FFF4E2" stroke="${I}" stroke-width="2.5"/>`),
+];
+export const MENU_SOLO = svg(`${fig(20, 44, 30, CK)}<path d="M32 16 L46 25 L32 34Z" fill="#FFF4E2" stroke="${I}" stroke-width="2.5" stroke-linejoin="round"/>`);
+export const MENU_NEW = svg(`${fig(10, 44, 18, CK)}${fig(24, 44, 18, CK)}${fig(38, 44, 18, CK)}<circle cx="38" cy="11" r="8" fill="#2F9E6A" stroke="${I}" stroke-width="2.5"/><path d="M38 7 L38 15 M34 11 L42 11" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`);
+export const MENU_JOIN = svg(`<rect x="27" y="6" width="17" height="38" rx="3" fill="#B5643A" stroke="${I}" stroke-width="2.5"/><circle cx="31" cy="26" r="1.8" fill="${I}"/>${fig(14, 44, 24, CK)}<path d="M4 14 L18 14 M13 9 L18 14 L13 19" fill="none" stroke="${I}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`);
+export const HOME = svg(`<path d="M8 23 L24 9 L40 23" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 21 L13 39 L35 39 L35 21" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/><rect x="20" y="28" width="8" height="11" fill="currentColor"/>`);
+export const ERASE = svg(`<path d="M18 11 L42 11 L42 37 L18 37 L6 24Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M24 18 L34 30 M34 18 L24 30" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>`);

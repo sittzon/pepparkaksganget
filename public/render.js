@@ -140,13 +140,14 @@ export function project(vp, p, w, h) {
 
 // ---------- the renderer ----------
 export class Renderer {
-  constructor(canvas) {
-    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+  // antialias: multisampling; shadowSize: the shadow map's side
+  constructor(canvas, { antialias = true, shadowSize = 2048 } = {}) {
+    const gl = canvas.getContext('webgl2', { antialias, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGL2 is not available');
     this.gl = gl; this.canvas = canvas;
     this.prog = new Program(gl, VS, FS);
     this.depthProg = new Program(gl, VS, FS_DEPTH);
-    this.shadowOn = true; this.shadowSize = 2048;
+    this.shadowOn = true; this.shadowSize = shadowSize;
     this.meshes = {};
     const geo = buildMeshes();
     for (const name of MESHES) {

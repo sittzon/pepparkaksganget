@@ -10,6 +10,10 @@ house. Nobody can lose, and nobody finishes until all three are there.
   somewhere in every level (behind a pot on the kitchen window sill, behind the jam jar, behind a pine cone in the
   tree); whoever touches him finds him, gets a happy oink and five bonus sprinkles for the jar, and he runs ahead to
   the next level. After 45 seconds a small pink arrow shows where he is. Friends standing still side by side hold hands.
+- **Menu**: *Spela själv* (the room runs on the device itself: no server, works offline), *Ny grupp* (a group on the
+  server, named by three pictures shown in the lobby, such as star, fir tree, mitten) or *Gå med* (tap a friend's three
+  pictures). A link with `?grupp=` and the digits goes straight in, and a reload goes back into the same group. The
+  house button in the lobby goes back to the menu.
 - **Lobby**: tap a gingerbread man (one each; taken ones go grey with a tick), dress him in the wardrobe (hat, glasses,
   face thing; the die picks a fun mix; saved on the device), press *Klar!*. When everyone is ready: 3, 2, 1.
 - **The level map**: six stops along a path in the lobby, a picture for each level. A level opens once someone in
@@ -59,7 +63,9 @@ dependencies, no build step.
 
 - **Server** (`server.js`): fieldkit's static host (brotli / gzip, ETags) and its generated service worker, so the
   game updates itself and plays offline once installed; fieldkit's WebSocket endpoint and fixed 20 Hz loop.
-- **The room** (`room.js`, `shared/protocol.js`): one room of up to three. Each device is the authority on its own
+- **The room** (`shared/room.js`, `shared/protocol.js`): one room of up to three, one per group on the server
+  (`Groups` in `server.js`; an empty group goes after three minutes), or in the page when playing alone
+  (`public/local.js`). Each device is the authority on its own
   gingerbread man and sends where he is; the server keeps what they share (lobby, phase and level, the sprinkle jar,
   button and ladder, sugar cube, baubles, star and bridge, the goal) and sends it in fieldkit delta snapshots.
 - **Levels and physics** (`shared/levels.js`, `shared/physics.js`): the three levels as data, and a forgiving
@@ -89,7 +95,11 @@ PUBLIC_URL=http://$(ipconfig getifaddr en0):8643 docker compose up -d --build   
 ```
 
 `PUBLIC_URL` is the address the other devices open (the lobby shows it; inside a container the server can't see the
-home network's address). `PORT=9000` changes the port. Health check: `GET /healthz`. To host it for real, put it
+home network's address). `PORT=9000` changes the port; `MAX_GROUPS` (40) caps the groups at once. Health check: `GET /healthz`.
+
+Older devices: the page needs WebGL 2 and Safari 15 or newer (an iPad Air 2 is fine). The CSP allows `ws:` and
+`wss:` as Safari before 15.4 doesn't count a same-host WebSocket as `'self'`. Weaker devices start with fewer pixels,
+no multisampling and a smaller shadow map, and every device lowers its resolution while frames run late. To host it for real, put it
 behind a TLS reverse proxy that passes WebSocket upgrades on `/ws`.
 
 ## Controls

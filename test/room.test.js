@@ -3,7 +3,7 @@
 // in a row and the finale.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Room } from '../room.js';
+import { Room } from '../shared/room.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { VERSION, C, S, PHASE, POSE, FLAG, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, helloMessage, pickMessage, readyMessage, startMessage, grabMessage, stateMessage, againMessage, outfitMessage } from '../shared/protocol.js';
 import { LEVELS } from '../shared/levels.js';
@@ -326,4 +326,14 @@ test('the waiting lobby: nothing starts by itself; everyone with a man presses s
   assert.equal(solo.phase, PHASE.LOBBY);
   d.c.msg(startMessage()); ticks(solo, 2);
   assert.equal(solo.phase, PHASE.COUNT, 'alone: play alone');
+});
+
+test('a group starts with two or more; alone is the menu\'s (a room of its own)', () => {
+  const group = new Room({ code: '123' }), a = join(group);
+  a.c.msg(pickMessage(0)); a.c.msg(readyMessage(true)); a.c.msg(startMessage());
+  ticks(group, COUNT_SECONDS * TICK_RATE + 2);
+  assert.equal(group.phase, PHASE.LOBBY);
+  const b = join(group); b.c.msg(pickMessage(1)); b.c.msg(readyMessage(true)); b.c.msg(startMessage());
+  ticks(group, COUNT_SECONDS * TICK_RATE + 2);
+  assert.equal(group.phase, PHASE.PLAY);
 });

@@ -1,6 +1,7 @@
 // The shared game: one room of up to three gingerbread men, each on his own device. On fieldkit's server parts: a
 // SnapshotSession per device (snapshots as deltas against what it confirmed, events, backpressure) and a fixed 20 Hz
-// loop (server.js). The messages are in shared/protocol.js, the levels in shared/levels.js.
+// loop (server.js). The messages are in shared/protocol.js, the levels in shared/levels.js. The server keeps one per
+// group (a code of three pictures); playing alone, the page runs one itself (public/local.js), with no server at all.
 //
 //   lobby     everyone picks a gingerbread man (one each) and dresses him; when all have pressed Klar: 3, 2, 1
 //   play      each device reports its own man; the room keeps the sprinkle jar, the button and ladder, the sugar
@@ -9,12 +10,11 @@
 //
 // Fewer than three is fine: a button or bauble whose tie isn't playing can be pressed by anyone / is lit already,
 // and a man alone finds the ladder down (nobody to build a tower with).
-import { randomBytes } from 'node:crypto';
-import { Reader, Writer } from './fieldkit/wire/codec.js';
-import { EventQueue, SnapshotSession, createNetStats } from './fieldkit/server/session.js';
-import { VERSION, MAX_DEVICES, C, S, E, PHASE, POSE, FLAG, NO_STATE, NOBODY, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, PIG_BONUS, canStart, HATS, EYES, FACES, CHARS, readState, writeCommon } from './shared/protocol.js';
-import { W, LEVELS, pigHiddenAt, pigSpot, PIG_REACH, PAN_LEFT, PAN_RIGHT, candlesLit, HOUSE, houseDone } from './shared/levels.js';
-import { BODY } from './shared/physics.js';
+import { Reader, Writer } from '../fieldkit/wire/codec.js';
+import { EventQueue, SnapshotSession, createNetStats } from '../fieldkit/server/session.js';
+import { VERSION, MAX_DEVICES, C, S, E, PHASE, POSE, FLAG, NO_STATE, NOBODY, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, PIG_BONUS, canStart, HATS, EYES, FACES, CHARS, readState, writeCommon } from './protocol.js';
+import { W, LEVELS, pigHiddenAt, pigSpot, PIG_REACH, PAN_LEFT, PAN_RIGHT, candlesLit, HOUSE, houseDone } from './levels.js';
+import { BODY } from './physics.js';
 
 const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
 const houseStart = (H) => { const sw = new Array(HOUSE.SIZE).fill(0); sw[HOUSE.CANE_X] = Math.round(H.cane.x * 8); return sw; };
@@ -23,10 +23,16 @@ const CUBE_SPEED = 2.4;      // units a second while someone pushes
 const BRIDGE_SECONDS = 2;    // the light bridge grows this long
 const LIT = [FLAG.LIT0, FLAG.LIT1, FLAG.LIT2];
 const LIFT_SPEED = 1.2;     // the scale moves this much of its way a second
+// a resume token (Node and the browser both have crypto.getRandomValues)
+const newToken = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 export class Room {
-  constructor({ log = () => {} } = {}) {
-    this.log = log;
+  // code: the group's pictures (told to each device in the welcome; '' alone); createSession(conn): what sends the
+  // snapshots (a SnapshotSession over a socket; the page's own room needs no deltas)
+  constructor({ log = () => {}, code = '', createSession = null } = {}) {
+    this.log = log; this.code = code;
+    this.createSession = createSession || ((conn) => new SnapshotSession(conn, { types: TYPES, stats: this.stats }));
+    this.emptySince = 0;
     this.tick = 0; this.players = new Map(); this.nextId = 1;
     this.events = new EventQueue(256); this.stats = createNetStats(); this.common = new Writer(512);
     this.phase = PHASE.LOBBY; this.phaseAt = 0; this.level = 0; this.round = 0; this.bank = 0;
@@ -61,8 +67,8 @@ export class Room {
   // ---------- players ----------
   cast() { return [...this.players.values()].filter((p) => p.char >= 0); }
   add(conn) {
-    const p = { id: this.nextId++, conn, grace: false, token: randomBytes(8).toString('hex'), char: -1, outfit: { hat: 0, eyes: 0, face: 0 }, ready: false, go: false, done: 0, atGoal: false, state: { ...NO_STATE }, events: new EventQueue(32) };
-    p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats });
+    const p = { id: this.nextId++, conn, grace: false, token: newToken(), char: -1, outfit: { hat: 0, eyes: 0, face: 0 }, ready: false, go: false, done: 0, atGoal: false, state: { ...NO_STATE }, events: new EventQueue(32) };
+    p.session = this.createSession(conn);
     this.players.set(p.id, p);
     if (this.nextId > 250) this.nextId = 1;   // (ids are a byte on the wire, 0 is nobody)
     return p;
@@ -213,7 +219,8 @@ export class Room {
     // everyone with a gingerbread man must be ready; a device that hasn't picked one doesn't hold the others up
     // the waiting lobby: nothing starts by itself. Every player with a gingerbread man, dressed and in the lobby,
     // presses start (alone: "play alone"); when all have, the count begins, and stops if anyone takes it back
-    const cast = this.cast(), allGo = cast.length > 0 && cast.every((p) => p.ready && p.go);
+    // (a group on the server starts with two or more: playing alone is the menu's, a room of its own on the device)
+    const cast = this.cast(), allGo = cast.length >= (this.code ? 2 : 1) && cast.every((p) => p.ready && p.go);
     if (this.phase === PHASE.LOBBY) {
       if (!canStart(this.startAt, this.doneMask())) this.startAt = 0;   // (whoever had finished the level before it left)
       if (allGo) this.setPhase(PHASE.COUNT);
@@ -258,9 +265,10 @@ export class Room {
     else if (type === C.PING) conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
   }
 
-  connect(conn) {
+  // a device's socket; hello: its first message, if the server already read it to find this group
+  connect(conn, hello = null) {
     let p = null;
-    conn.on('message', (data, binary) => {
+    const onMessage = (data, binary) => {
       if (!binary) return conn.close(1003, 'binary only');
       try {
         if (p) return this.message(p, data, conn);
@@ -269,15 +277,17 @@ export class Room {
         if (r.u8() !== VERSION) { conn.send(new Writer(16).u8(S.KICK).str('old').bytes()); return conn.close(4002, 'version'); }
         const token = r.str();
         p = [...this.players.values()].find((q) => q.token === token) || null;
-        if (p) { p.conn = conn; p.grace = false; p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats }); }   // back after a drop
+        if (p) { p.conn = conn; p.grace = false; p.session = this.createSession(conn); }   // back after a drop
         else {
           if (this.players.size >= MAX_DEVICES) { conn.send(new Writer(16).u8(S.KICK).str('full').bytes()); return conn.close(4003, 'full'); }
           p = this.add(conn);
           this.events.push().u8(E.JOINED).u8(p.id);
         }
-        conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).bytes());
+        conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).str(this.code).bytes());
       } catch { conn.close(4000, 'bad message'); }
-    });
+    };
+    conn.on('message', onMessage);
+    if (hello) onMessage(hello, true);
     conn.on('close', () => {
       if (!p || p.conn !== conn) return;
       const gone = p; gone.conn = null;

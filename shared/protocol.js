@@ -7,9 +7,9 @@
 // buttons, the spaghetti ladder, the sugar cube, the baubles, the star and the light bridge, and whether everyone has
 // reached the cookie jar. It sends all of it in 20 snapshots a second (fieldkit deltas against what each device
 // confirmed).
-import { Writer } from '../fieldkit/wire/codec.js';
+import { Reader, Writer } from '../fieldkit/wire/codec.js';
 
-export const VERSION = 6;            // bump when a message changes: an old page is told to reload
+export const VERSION = 7;            // bump when a message changes: an old page is told to reload
 export const TICK_RATE = 20, TICK_MS = 1000 / TICK_RATE, SNAPSHOT_EVERY = 1;
 export const MAX_PLAYERS = 3;    // gingerbread men: the seats
 export const MAX_DEVICES = 8;    // devices in the room (one without a man just watches, and blocks nobody)
@@ -38,7 +38,22 @@ export const HATS = ['Ingen', 'Tomteluva', 'Mössa med tofs', 'Papperskrona', 'K
 export const EYES = ['Inga', 'Runda glasyrbågar', 'Stjärnglasögon', 'Solglasögon', 'Hjärtglasögon'];
 export const FACES = ['Inget', 'Chokladmustasch', 'Tomteskägg', 'Röd näsa'];
 
-export const helloMessage = (token) => new Writer(64).u8(C.HELLO).u8(VERSION).str(token).bytes();
+// Groups: the server keeps a room per group, named by a code of three pictures (CODE_PICTURES, a digit each), so
+// children who can't read yet can tell it to each other. hello: JOIN the group `code`, or start a NEW one.
+export const GROUP = { JOIN: 0, NEW: 1 };
+export const CODE_LENGTH = 3;
+export const CODE_PICTURES = ['Stjärna', 'Hjärta', 'Gran', 'Måne', 'Klocka', 'Polkagris', 'Snöflinga', 'Vante'];
+export const isCode = (code) => typeof code === 'string' && code.length === CODE_LENGTH && [...code].every((d) => d >= '0' && d < String(CODE_PICTURES.length));
+export const randomCode = () => Array.from({ length: CODE_LENGTH }, () => Math.floor(Math.random() * CODE_PICTURES.length)).join('');
+export const helloMessage = (token, mode = GROUP.JOIN, code = '') => new Writer(64).u8(C.HELLO).u8(VERSION).str(token).u8(mode).str(code).bytes();
+// the server's reading of a hello (null: not one); a hello from before groups has neither mode nor code
+export function readHello(data) {
+  const r = new Reader(data);
+  if (r.u8() !== C.HELLO) return null;
+  const version = r.u8(), token = r.str();
+  const mode = r.left ? r.u8() : GROUP.JOIN, code = r.left ? r.str() : '';
+  return { version, token, mode, code };
+}
 export const pickMessage = (char) => new Writer(2).u8(C.PICK).u8(char < 0 ? NOBODY : char).bytes();
 export const outfitMessage = (o) => new Writer(4).u8(C.OUTFIT).u8(o.hat).u8(o.eyes).u8(o.face).bytes();
 export const readyMessage = (yes) => new Writer(2).u8(C.READY).u8(yes ? 1 : 0).bytes();

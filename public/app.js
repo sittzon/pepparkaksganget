@@ -9,8 +9,8 @@ import { Game, LOBBY_X } from './game.js';
 import { Iris } from './transition.js';
 import { RoomNet } from './net.js';
 import { GingerAudio } from './audio.js';
-import { HAT_ICONS, EYE_ICONS, FACE_ICONS, TAB_ICONS, DIE, TICK, LEFT, RIGHT, JUMP, AGAIN, BACK, JAR, BIG_STAR, LEVEL_ICONS, SMALL_STAR, HINT_ICONS, PLAY_ALONE, PLAY_ALL, PLAYING, NOTE_ON, NOTE_OFF, tieBadge } from './icons.js';
-import { PHASE, CHARS, HATS, EYES, FACES, COUNT_SECONDS, CLEAR_SECONDS, TICK_RATE, stateMessage, grabMessage, pickMessage, outfitMessage, readyMessage, againMessage, progressMessage, chooseMessage, startMessage, canStart } from '/shared/protocol.js';
+import { HAT_ICONS, EYE_ICONS, FACE_ICONS, TAB_ICONS, DIE, TICK, LEFT, RIGHT, JUMP, AGAIN, BACK, JAR, BIG_STAR, LEVEL_ICONS, SMALL_STAR, HINT_ICONS, PLAY_ALONE, PLAY_ALL, PLAYING, NOTE_ON, NOTE_OFF, CODE_ICONS, MENU_SOLO, MENU_NEW, MENU_JOIN, HOME, ERASE, tieBadge } from './icons.js';
+import { PHASE, CHARS, HATS, EYES, FACES, COUNT_SECONDS, CLEAR_SECONDS, TICK_RATE, stateMessage, grabMessage, pickMessage, outfitMessage, readyMessage, againMessage, progressMessage, chooseMessage, startMessage, canStart, GROUP, CODE_LENGTH, CODE_PICTURES, isCode } from '/shared/protocol.js';
 import { LEVELS } from '/shared/levels.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,7 +26,13 @@ registerWorker({ onUpdate: () => location.reload() });
 // ---------- the pieces ----------
 const canvas = $('c');
 let renderer;
-try { renderer = new Renderer(canvas); } catch (e) { showMsg('Den här webbläsaren kan inte visa spelet (WebGL2 saknas).'); throw e; }
+// An older or weaker device (an iPad Air 2: Safari 15, which has no container units either; two cores) starts with
+// no multisampling, a smaller shadow map and fewer pixels, and every device steps its resolution down while frames
+// run late (and back up once they keep time again)
+const weak = !(window.CSS && CSS.supports && CSS.supports('width', '1cqw')) || (navigator.hardwareConcurrency || 4) <= 2;
+const RES_TOP = 1, RES_FLOOR = 0.5;
+let res = weak ? 0.7 : RES_TOP;
+try { renderer = new Renderer(canvas, { antialias: !weak, shadowSize: weak ? 1024 : 2048 }); } catch (e) { showMsg('Den här webbläsaren kan inte visa spelet (WebGL2 saknas).'); throw e; }
 const audio = new GingerAudio();
 const touch = matchMedia('(pointer: coarse)').matches;
 body.classList.toggle('touch', touch);
@@ -73,7 +79,7 @@ addEventListener('keydown', unlockAudio, { capture: true });
 // ---------- the room ----------
 let S = null, me = 0;
 const net = new RoomNet({
-  status: (state) => { if (state === 'open') hideMsg(); else if (state === 'reconnecting') showMsg('Ansluter igen…'); },
+  status: (state) => { if (state === 'open') hideMsg(); else if (state === 'reconnecting' && !net.local) showMsg('Ansluter igen…'); },
   welcome: (w) => { me = w.id; hideMsg(); if (myOutfit) net.send(outfitMessage(myOutfit)); net.send(progressMessage(done)); },
   snapshot: (r) => { const s = net.readSnap(r); const was = S; S = s; game.snapshot(s); onSnap(was, s); },
   event: (kind, e) => {
@@ -86,8 +92,9 @@ const net = new RoomNet({
     }
   },
   kicked: (why) => {
-    if (why === 'old') reloadForUpdate({ key: 'pepparkaksganget.reload' });
-    else showMsg(why === 'full' ? 'Spelet är fullt: tre spelare är redan med.' : 'Kunde inte vara med.');
+    if (why === 'old') return reloadForUpdate({ key: 'pepparkaksganget.reload' });
+    if (why === 'nocode') return menu.show({ join: true, note: 'Hittar ingen grupp med de bilderna. Fråga kompisen igen!', shake: true });
+    menu.show({ note: why === 'full' ? 'Gruppen är full.' : why === 'busy' ? 'Servern har för många grupper just nu. Spela själv en stund!' : 'Kunde inte vara med.' });
   },
   disconnected: () => {},
 });
@@ -107,13 +114,95 @@ function setOutfit(o) {
   renderWardrobe();
 }
 
-// only from the game's own server: join, and show where the others can open it
-fetch('/api/lan', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((lan) => {
-  if (!lan) return showMsg('Starta spelets server för att spela.');
-  const addr = (lan.addresses && lan.addresses[0]) || location.origin;
-  $('net').textContent = `Fler spelare: öppna ${addr} på en annan enhet`;
-  net.connect('');
-}).catch(() => showMsg('Starta spelets server för att spela.'));
+// ---------- the menu: alone (the room runs on this device), a new group, or a friend's group by its pictures ----------
+// Behind it the lobby of a room of this device's own, so the gang stands there waving.
+const GROUP_KEY = 'pepparkaksganget.group';   // (this tab's group: a reload goes back into it)
+let server = null;                            // what /api/lan said (null: no server to play together on)
+let addr = location.origin;
+function enter(how) {
+  S = null; me = 0; game.S = null; iris.setCard(null); iris.state = 'idle'; iris.arrived = false; iris.r = 1; iris.render();
+  waitingRoom.key = null; onSnap.wkey = null; renderMap.key = null;
+  net.open(how);
+  try { if (how.local) sessionStorage.removeItem(GROUP_KEY); } catch { /* none */ }
+}
+const menu = {
+  el: $('menu'), pad: $('joinpad'), typed: [],
+  show({ join = false, note = '', shake = false } = {}) {
+    if (!net.local || net.state !== 'open') enter({ local: true });
+    body.classList.add('menu');
+    this.el.classList.toggle('join', join);
+    $('m-note').textContent = note || (server ? '' : 'Ingen kontakt med servern: spela själv så länge!');
+    for (const id of ['m-new', 'm-join']) $(id).disabled = !server;
+    this.typed = []; this.slots();
+    if (shake) { this.pad.classList.remove('shake'); void this.pad.offsetWidth; this.pad.classList.add('shake'); }
+  },
+  hide() { body.classList.remove('menu'); this.el.classList.remove('join'); },
+  slots() {
+    [...this.pad.querySelectorAll('.slots i')].forEach((el, i) => { const d = this.typed[i]; el.classList.toggle('on', d != null); el.innerHTML = d != null ? CODE_ICONS[d] : ''; });
+  },
+  type(d) {
+    if (this.typed.length >= CODE_LENGTH) return;
+    this.typed.push(d); this.slots(); audio.tap();
+    if (this.typed.length === CODE_LENGTH) { const code = this.typed.join(''); setTimeout(() => join(code), 250); }
+  },
+};
+function join(code) { menu.hide(); enter({ mode: GROUP.JOIN, code }); }
+$('m-solo').innerHTML = `${MENU_SOLO}<span>Spela själv</span>`;
+$('m-new').innerHTML = `${MENU_NEW}<span>Ny grupp</span>`;
+$('m-join').innerHTML = `${MENU_JOIN}<span>Gå med</span>`;
+$('m-solo').onclick = () => { audio.tap(); menu.hide(); };
+$('m-new').onclick = () => { audio.tap(); menu.hide(); enter({ mode: GROUP.NEW }); };
+$('m-join').onclick = () => { audio.tap(); menu.show({ join: true, note: 'Tryck kompisens tre bilder' }); };
+menu.pad.querySelector('.keys').innerHTML = CODE_ICONS.map((ic, i) => `<button data-d="${i}" aria-label="${CODE_PICTURES[i]}">${ic}</button>`).join('');
+menu.pad.querySelector('.keys').addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (b) menu.type(Number(b.dataset.d)); });
+$('j-back').innerHTML = BACK; $('j-back').onclick = () => { audio.tap(); menu.show(); };
+$('j-erase').innerHTML = ERASE; $('j-erase').onclick = () => { audio.tap(); menu.typed.pop(); menu.slots(); };
+// home: back to the menu. In the middle of a level it asks first (a second tap within 3 s), so a stray tap doesn't
+// take a child out of the game
+const homeBtn = $('home');
+homeBtn.innerHTML = `${HOME}<span>Till menyn?</span>`;
+homeBtn.onclick = (e) => {
+  audio.tap();
+  if (e.detail) homeBtn.blur();   // (or the jump key would press it again)
+  const midGame = body.classList.contains('play') || body.classList.contains('finale');
+  if (midGame && !homeBtn.classList.contains('ask')) {
+    homeBtn.classList.add('ask'); clearTimeout(homeBtn.timer);
+    homeBtn.timer = setTimeout(() => homeBtn.classList.remove('ask'), 3000);
+    return;
+  }
+  clearTimeout(homeBtn.timer); homeBtn.classList.remove('ask');
+  menu.show();
+};
+addEventListener('keydown', (e) => {   // the pictures by 1-8 too, on a computer
+  if (!body.classList.contains('menu')) return;
+  const digit = /^Digit([1-8])$/.exec(e.code);
+  if (digit && menu.el.classList.contains('join')) menu.type(Number(digit[1]) - 1);
+  else if (e.code === 'Backspace' && menu.el.classList.contains('join')) { menu.typed.pop(); menu.slots(); }
+  else if (e.code === 'Escape' && menu.el.classList.contains('join')) menu.show();
+});
+// the group's pictures in the lobby, and where the friends open the game
+function showGroup() {
+  const code = net.code, el = $('group');
+  el.classList.toggle('on', !!code);
+  if (el.dataset.code === code) return;
+  el.dataset.code = code;
+  el.innerHTML = code ? `<b>Gruppen:</b>${[...code].map((d) => CODE_ICONS[d]).join('')}` : '';
+  el.setAttribute('aria-label', code ? `Gruppen: ${[...code].map((d) => CODE_PICTURES[d]).join(', ')}` : '');
+  $('net').textContent = code ? `Kompisar: öppna ${addr}, tryck Gå med och sedan bilderna` : '';
+  try { if (code) sessionStorage.setItem(GROUP_KEY, code); } catch { /* none */ }
+}
+
+// is there a server to play together on? (and where the others open the game) Then: a link with ?grupp=, or this
+// tab's group from before a reload, goes straight in; otherwise the menu.
+fetch('/api/lan', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((lan) => {
+  server = lan;
+  if (lan) addr = (lan.addresses && lan.addresses[0]) || location.origin;
+  let code = new URLSearchParams(location.search).get('grupp');
+  if (code) history.replaceState(null, '', location.pathname);
+  if (!isCode(code)) { try { code = sessionStorage.getItem(GROUP_KEY); } catch { code = null; } }
+  if (server && isCode(code)) join(code);
+  else menu.show();
+});
 
 // ---------- the lobby and the wardrobe ----------
 let tab = 0, pickFocus = 0;
@@ -133,7 +222,9 @@ $('dice').innerHTML = DIE; $('dice').onclick = () => {
   const r = (n) => Math.floor(Math.random() * n);
   setOutfit({ hat: 1 + r(HATS.length - 1), eyes: r(EYES.length), face: r(FACES.length) });
 };
-$('done').innerHTML = `${TICK}<span>Klar!</span>`; $('done').onclick = () => { audio.tap(); net.send(readyMessage(true)); };
+// dressed: ready. Alone (the room on this device) that starts the game too: there is nobody to wait for
+function dressed() { net.send(readyMessage(true)); if (net.local) net.send(startMessage(true)); }
+$('done').innerHTML = `${TICK}<span>Klar!</span>`; $('done').onclick = () => { audio.tap(); dressed(); };
 $('unready').innerHTML = BACK; $('unready').onclick = () => { audio.tap(); net.send(readyMessage(false)); };
 $('again').innerHTML = AGAIN; $('again').onclick = () => { audio.tap(); net.send(againMessage()); };
 $('jar').innerHTML = `${JAR}<span id="bank">0</span>`;
@@ -158,7 +249,7 @@ renderWardrobe();
 
 // keys for the lobby on a computer: arrows and Enter, 1-6 for the map
 addEventListener('keydown', (e) => {
-  if (!S || !body.classList.contains('lobby')) return;
+  if (!S || !body.classList.contains('lobby') || body.classList.contains('menu')) return;
   const digit = /^Digit([1-9])$/.exec(e.code);   // 1-6: where on the map to start
   if (digit && S.phase === PHASE.LOBBY && canStart(Number(digit[1]) - 1, S.done) && Number(digit[1]) <= LEVELS.length) { audio.tap(); net.send(chooseMessage(Number(digit[1]) - 1)); return; }
   const p = S.players.get(me);
@@ -169,7 +260,7 @@ addEventListener('keydown', (e) => {
     const list = LISTS[tab];
     if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') setOutfit({ ...myOutfit, [SLOTS[tab]]: (myOutfit[SLOTS[tab]] + (e.code === 'ArrowLeft' ? list.length - 1 : 1)) % list.length });
     else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { tab = (tab + (e.code === 'ArrowUp' ? 2 : 1)) % 3; renderWardrobe(); }
-    else if (e.code === 'Enter') net.send(readyMessage(true));
+    else if (e.code === 'Enter') dressed();
     else if (e.code === 'Escape' || e.code === 'Backspace') net.send(pickMessage(-1));
   } else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); goBtn.click(); }
   else if (e.code === 'Escape' || e.code === 'Backspace') net.send(readyMessage(false));
@@ -223,14 +314,18 @@ goBtn.onclick = () => { const p = S?.players.get(me); if (!p || !p.ready) return
 function waitingRoom(s, p, cast) {
   if (!p || p.char < 0) return;
   const alone = cast.length === 1, waitingFor = cast.filter((q) => q.id !== me && !(q.ready && q.go));
-  const key = `${alone}:${p.go}:${waitingFor.length}`;
+  // alone in a group: no start yet, it waits for a friend (playing alone is the menu's)
+  const lonely = alone && !net.local;
+  body.classList.toggle('lonely', lonely);
+  const key = `${alone}:${p.go}:${waitingFor.length}:${net.local}`;
   goBtn.classList.toggle('nudge', !p.go && cast.some((q) => q.id !== me && q.go));   // (friends are waiting for you)
   if (key === waitingRoom.key) return;
   waitingRoom.key = key;
   goBtn.setAttribute('aria-pressed', String(!!p.go));
-  goBtn.innerHTML = p.go ? `${TICK}<span>${alone ? 'Spela själv' : 'Starta'}</span>` : `${alone ? PLAY_ALONE : PLAY_ALL}<span>${alone ? 'Spela själv' : 'Starta'}</span>`;
-  goBtn.setAttribute('aria-label', p.go ? 'Vänta, inte än' : alone ? 'Spela själv' : 'Starta');
-  $('waitmsg').textContent = alone ? (p.go ? '' : 'Väntar på kompisar … eller spela själv!') : p.go ? (waitingFor.length ? 'Väntar på kompisarna …' : '') : 'Tryck Starta när du är redo!';
+  const label = alone ? 'Spela!' : 'Starta';
+  goBtn.innerHTML = p.go ? `${TICK}<span>${label}</span>` : `${alone ? PLAY_ALONE : PLAY_ALL}<span>${label}</span>`;
+  goBtn.setAttribute('aria-label', p.go ? 'Vänta, inte än' : label);
+  $('waitmsg').textContent = lonely ? 'Väntar på kompisar … visa dem gruppens bilder!' : alone ? '' : p.go ? (waitingFor.length ? 'Väntar på kompisarna …' : '') : 'Tryck Starta när du är redo!';
 }
 
 // ---------- the level map ----------
@@ -278,6 +373,7 @@ function onSnap(was, s) {
   document.documentElement.style.setProperty('--tie', mine >= 0 ? CHARS[mine].tie : '#9A5622');
   renderMap(s);
   curtain(was, s);
+  showGroup();
   // the three cards
   for (const b of picks.querySelectorAll('.pick')) {
     const c = Number(b.dataset.c), by = [...s.players.values()].find((q) => q.char === c);
@@ -364,9 +460,10 @@ function layout() {
   else if (touch && body.classList.contains('play')) { /* the buttons float over the corners */ }
   w = Math.min(w, h * 16 / 9); h = w * 9 / 16;
   stage.style.width = `${Math.round(w)}px`; stage.style.height = `${Math.round(h)}px`;
+  stage.style.setProperty('--cqw', `${(w / 100).toFixed(2)}px`); stage.style.setProperty('--cqh', `${(h / 100).toFixed(2)}px`);
   document.getElementById('app').style.justifyContent = portrait ? 'flex-start' : 'center';
-  const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.max(64, Math.round((w - 12) * dpr)), ch = Math.max(36, Math.round((h - 12) * dpr));
-  const [rw, rh] = renderSize(cw, ch, 1, deviceClass());
+  const dpr = Math.min(weak ? 1.5 : 2, devicePixelRatio || 1), cw = Math.max(64, Math.round((w - 12) * dpr)), ch = Math.max(36, Math.round((h - 12) * dpr));
+  const [rw, rh] = renderSize(cw, ch, res, deviceClass());
   if (canvas.width !== rw || canvas.height !== rh) { canvas.width = rw; canvas.height = rh; }
   const r = stage.getBoundingClientRect();
   document.documentElement.style.setProperty('--below', `${Math.round(r.bottom)}px`);
@@ -380,9 +477,20 @@ function hideMsg() { $('msg').classList.remove('on'); }
 
 // ---------- the frame ----------
 let last = performance.now();
+// frame time, smoothed: late for a while -> fewer pixels; on time for longer -> more
+const pace = { ms: 16, late: 0, early: 0 };
+function govern(raw) {
+  if (raw > 250 || document.hidden) return;   // (a pause, a hidden tab: not the device being slow)
+  pace.ms += (raw - pace.ms) * 0.08;
+  if (pace.ms > 26) { pace.late += raw; pace.early = 0; } else if (pace.ms < 18) { pace.early += raw; pace.late = 0; } else pace.late = pace.early = 0;
+  if (pace.late > 1500 && res > RES_FLOOR) { res = Math.max(RES_FLOOR, res - 0.1); pace.late = 0; layout(); }
+  else if (pace.early > 8000 && res < RES_TOP) { res = Math.min(RES_TOP, res + 0.1); pace.early = 0; layout(); }
+}
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const raw = now - last;
+  const dt = Math.min(0.05, raw / 1000); last = now;
+  govern(raw);
   let input = readInput(dt);
   inp.endFrame();
   if (iris.covered) input = { dir: 0, jump: false, jumpPressed: false };   // (behind the curtain, nobody runs off)

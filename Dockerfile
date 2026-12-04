@@ -2,7 +2,7 @@
 FROM node:22-alpine
 ENV NODE_ENV=production PORT=8080 HOST=0.0.0.0
 WORKDIR /app
-COPY package.json server.js room.js ./
+COPY package.json server.js ./
 COPY shared ./shared
 COPY public ./public
 # the engine parts the server and the page use (not its tests or examples)
