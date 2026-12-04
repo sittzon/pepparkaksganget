@@ -93,7 +93,7 @@ export const LEVELS = [
       ...row(26.8, 28.4, 15.0, 2),
       ...row(10, 13, 2.5, 3),
     ],
-    flags: [{ x: 9.2, y: 7.2 }, { x: 15, y: 11.2 }],
+    flags: [{ x: 13.2, y: 7.2 }, { x: 16.2, y: 11.2 }],
     goal: { x0: 27.6, x1: W, y0: 14.6, y1: 18, kind: 'jar', x: 30.2, y: 14.6 },
     pig: { x: 9.3, y: 7.2, z: -2.5, peek: 1 },
     button: { x: 22.6, y: 11.2, w: 1.4, owner: 'rotate' },
@@ -132,7 +132,7 @@ export const LEVELS = [
     flags: [{ x: 22, y: 2 }],
     goal: { x0: 29.4, x1: W, y0: 8.2, y1: 12, kind: 'jar', x: 30.7, y: 8.2 },
     pig: { x: 5.4, y: 3, z: -1.4, peek: 1 },
-    clementine: { x0: 7.9, x1: 9.3, y: 2, r: 0.42, speed: 0.9 },
+    clementine: { x0: 8.3, x1: 9.3, y: 2, r: 0.42, speed: 0.9 },
     catapult: { bowl: [9.8, 11.8, 3.1], handle: [13.7, 15, 4.6], v: 26, glass: [12.8, 4] },
     scale: { left: [21.4, 23.6], right: [24.6, 26.8], y: 2.6, rise: 1.6, drop: 0.25, pivot: 24.1 },
     switches: [
@@ -201,7 +201,7 @@ export const LEVELS = [
     ],
     flags: [{ x: 10.2, y: 7.4 }, { x: 17.4, y: 9.8 }],
     goal: { x0: 28.6, x1: W, y0: 9.8, y1: 14, kind: 'house', x: 30.3, y: 9.8 },
-    pig: { x: 10.6, y: 12.4, z: -0.9, peek: -1, cover: 'pinecone' },
+    pig: { x: 15.3, y: 12.4, z: -0.9, peek: -1, cover: 'pinecone' },   // (away from Ingefära's bauble on the same branch)
     baubles: [{ char: 0, x: 13.8, y: 8.3 }, { char: 1, x: 11, y: 13.3 }, { char: 2, x: 21.8, y: 15.7 }],
     star: { x: 20.2, y: 16.9 },
     bridge: { x0: 22.5, x1: 28.5, y: 9.8 },
@@ -238,7 +238,7 @@ export const LEVELS = [
       gums: [{ tie: 0, home: [8.8, 2], spot: [9.8, 8.6] }, { tie: 1, home: [24, 2], spot: [22.2, 8.6] }, { tie: 2, home: [30.6, 2], spot: [16, 14.2] }],
       cane: { x: 5.5, y: 2, len: 3, target: 13.3 },
     },
-    helpers: { tomte: [12.6, 2, -1.2], goat: [19, 2, -1.3] },
+    helpers: { tomte: [11.2, 2, -1.2], goat: [19.2, 2, -1.3] },
   },
 ];
 

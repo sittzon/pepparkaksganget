@@ -116,6 +116,8 @@ const tip = (x, y, a) => `<path d="M${x} ${y} l${Math.cos(a + 2.5) * 6} ${Math.s
 Object.assign(HINT_ICONS, {
   // stand in the ladle's bowl: you fly up onto the cake stand
   ladleBowl: (c) => svg(`${stand(12, 7, 16)}${ladle}${fig(9, 34, 12, c)}${arc('M9 18 Q4 12 9 9')}${tip(9, 9, -1.2)}`),
+  // alone: jump in the ladle's bowl, the goat hops on the handle, and up you go
+  ladleJump: (c) => svg(`${stand(12, 7, 16)}${ladle}${fig(9, 28, 12, c)}${up(9, 14, 8)}<path d="M36 22 L41 13 L46 22 Z" fill="#D08A4A" stroke="${I}" stroke-width="1.5"/><path d="M38 14 L36 9 M44 14 L46 9" stroke="#B8692D" stroke-width="2" stroke-linecap="round"/>`),
   // jump on the ladle's handle: your friend in the bowl flies up
   ladleHandle: (c) => svg(`${ladle}${fig(9, 34, 12)}${up(16, 19, 12)}${fig(40, 14, 12, c)}${down(32, 4, 10)}`),
   // the button up on the cake stand
@@ -131,3 +133,12 @@ Object.assign(HINT_ICONS, {
   // the cookie jar on the tins
   jar: (c) => svg(`<rect x="12" y="10" width="24" height="24" rx="6" fill="#DCEFF2" stroke="${I}" stroke-width="2"/><rect x="10" y="5" width="28" height="7" rx="3" fill="#C8323C" stroke="${I}" stroke-width="2"/><circle cx="20" cy="24" r="5" fill="#C97B3C"/><circle cx="29" cy="20" r="4" fill="#E6A866"/>${fig(10, 47, 11, c)}${fig(24, 47, 11)}${fig(38, 47, 11)}`),
 });
+
+// the waiting lobby's start button: alone, or all together
+export const PLAY_ALONE = svg(`${fig(17, 42, 24, '#FFF4E2')}<path d="M28 14 L44 24 L28 34Z" fill="#FFF4E2" stroke="${I}" stroke-width="2.5" stroke-linejoin="round"/>`);
+export const PLAY_ALL = svg(`${fig(9, 42, 16, '#FFF4E2')}${fig(19, 42, 16, '#FFF4E2')}${fig(29, 42, 16, '#FFF4E2')}<path d="M32 8 L46 17 L32 26Z" fill="#FFF4E2" stroke="${I}" stroke-width="2.5" stroke-linejoin="round"/>`);
+export const PLAYING = svg(`<path d="M14 8 L38 24 L14 40Z" fill="currentColor" stroke="${I}" stroke-width="2.5" stroke-linejoin="round"/>`);
+
+// the music button
+export const NOTE_ON = svg(`<path d="M18 34 L18 10 L38 6 L38 30" fill="none" stroke="${I}" stroke-width="3.5" stroke-linejoin="round"/><ellipse cx="14" cy="35" rx="6" ry="4.5" fill="${I}"/><ellipse cx="34" cy="31" rx="6" ry="4.5" fill="${I}"/>`);
+export const NOTE_OFF = svg(`<path d="M18 34 L18 10 L38 6 L38 30" fill="none" stroke="#9C8A78" stroke-width="3.5" stroke-linejoin="round"/><ellipse cx="14" cy="35" rx="6" ry="4.5" fill="#9C8A78"/><ellipse cx="34" cy="31" rx="6" ry="4.5" fill="#9C8A78"/><line x1="8" y1="42" x2="42" y2="6" stroke="#C8323C" stroke-width="4" stroke-linecap="round"/>`);

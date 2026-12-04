@@ -189,7 +189,7 @@ export function drawMan(B, x0, char, outfit, a) {
   for (const s of [-1, 1]) {
     const sw = Math.sin(run + (s > 0 ? Math.PI : 0)) * stride + (a.squash || 0) * s * -0.2;
     const leg = x.t(s * b.legX, b.hip, 0).rz(sw + s * 0.12);
-    B.add('cap', leg.t(0, -b.leg[1] / 2 + 0.02, 0).s(b.leg[0], b.leg[1] + 0.06, d * 0.85), b.cookie, 0.15);
+    B.add('cap', leg.t(0, -b.leg[1] / 2 + 0.05, 0).s(b.leg[0], b.leg[1] + 0.06, d * 0.85), b.cookie, 0.15);   // (the round foot just touches the ground)
     squiggle(B, leg.t(0, -b.leg[1] + 0.12, front * 0.85), b.leg[0] * 0.7);
   }
   // body
@@ -200,7 +200,7 @@ export function drawMan(B, x0, char, outfit, a) {
   } else {
     B.add('box', x.t(0, b.bodyY, 0).s(b.body[0], b.body[1], d), b.cookie, 0.15);
     if (b.edge) B.add('box', x.t(0, b.bodyY, -0.03).s(b.body[0] + 0.05, b.body[1] + 0.05, d * 0.9), b.edge, 0.1, 0, 0);
-    if (char === 1) squiggle(B, x.t(0, b.bodyY - b.body[1] * 0.3, front + 0.003), 0.3, 4);
+    if (char === 1) squiggle(B, x.t(0, b.bodyY - b.body[1] * 0.43, front + 0.003), 0.3, 4);   // (below the tie's tip)
   }
   // buttons: jelly sweets on Kanel, sprinkle dots on the others
   const bx = x.t(0, b.bodyY, front + 0.005);

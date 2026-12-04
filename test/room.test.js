@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../room.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
-import { VERSION, C, S, PHASE, POSE, FLAG, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, helloMessage, pickMessage, readyMessage, grabMessage, stateMessage, againMessage, outfitMessage } from '../shared/protocol.js';
+import { VERSION, C, S, PHASE, POSE, FLAG, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, helloMessage, pickMessage, readyMessage, startMessage, grabMessage, stateMessage, againMessage, outfitMessage } from '../shared/protocol.js';
 import { LEVELS } from '../shared/levels.js';
 const TREE = LEVELS.findIndex((l) => l.key === 'tree'), TABLE = LEVELS.findIndex((l) => l.key === 'table');
 
@@ -25,7 +25,7 @@ function join(room) {
 const ticks = (room, n) => { for (let i = 0; i < n; i++) room.update(); };
 const at = (p, round, x, y, extra = {}) => p.c.msg(stateMessage({ round, x, y, vx: 0, vy: 0, grounded: true, facing: 1, pose: POSE.PLAY, on: 0, ox: 0, push: 0, ...extra }));
 function start(room, chars) {
-  const ps = chars.map((ch) => { const p = join(room); p.c.msg(pickMessage(ch)); p.c.msg(readyMessage(true)); return p; });
+  const ps = chars.map((ch) => { const p = join(room); p.c.msg(pickMessage(ch)); p.c.msg(readyMessage(true)); p.c.msg(startMessage()); return p; });
   ticks(room, COUNT_SECONDS * TICK_RATE + 2);
   assert.equal(room.phase, PHASE.PLAY);
   return ps;
@@ -39,20 +39,20 @@ test('the lobby: one man each, and the count starts when everyone is ready', () 
   assert.equal(room.players.get(b.id).char, -1, 'Kanel was taken');
   b.c.msg(pickMessage(2)); b.c.msg(outfitMessage({ hat: 1, eyes: 3, face: 2 }));
   assert.deepEqual(room.players.get(b.id).outfit, { hat: 1, eyes: 3, face: 2 });
-  a.c.msg(readyMessage(true)); ticks(room, 2);
+  a.c.msg(readyMessage(true)); a.c.msg(startMessage()); ticks(room, 2);
   assert.equal(room.phase, PHASE.LOBBY, 'waits for the other');
-  b.c.msg(readyMessage(true)); ticks(room, 2);
+  b.c.msg(readyMessage(true)); b.c.msg(startMessage()); ticks(room, 2);
   assert.equal(room.phase, PHASE.COUNT);
   b.c.msg(readyMessage(false)); ticks(room, 1);
-  assert.equal(room.phase, PHASE.LOBBY, 'un-ready stops the count');
-  b.c.msg(readyMessage(true)); ticks(room, COUNT_SECONDS * TICK_RATE + 2);
+  assert.equal(room.phase, PHASE.LOBBY, 'back to the wardrobe stops the count');
+  b.c.msg(readyMessage(true)); b.c.msg(startMessage()); ticks(room, COUNT_SECONDS * TICK_RATE + 2);
   assert.equal(room.phase, PHASE.PLAY); assert.equal(room.level, 0);
 });
 
 test('a fourth device can join and watch; past eight the room is full; an old page is told to reload', async () => {
   const { MAX_DEVICES } = await import('../shared/protocol.js');
   const room = new Room();
-  const ps = [0, 1, 2].map((ch) => { const p = join(room); p.c.msg(pickMessage(ch)); p.c.msg(readyMessage(true)); return p; });
+  const ps = [0, 1, 2].map((ch) => { const p = join(room); p.c.msg(pickMessage(ch)); p.c.msg(readyMessage(true)); p.c.msg(startMessage()); return p; });
   const watcher = join(room);
   assert.ok(room.players.has(watcher.id));
   ticks(room, 2);
@@ -179,15 +179,20 @@ test('the Christmas table: the ladle throws, buttons tip the candy cane and drop
   assert.equal(room.sw[1], 1);
 });
 
-test('the Christmas table with fewer: the goat weighs the scale and works the ladle', async () => {
+test('the Christmas table with fewer: the goat and the tomte weigh the scale', async () => {
   const room = new Room();
   const [a] = start(room, [2]);
   room.startLevel(TABLE); ticks(room, 2 * TICK_RATE);
-  assert.equal(room.lift, 1, 'alone: the goat and the tomte on the left pan');
+  assert.equal(room.lift, 0, 'nobody on the right pan: it stays down, to be stepped on');
+  const { PAN_RIGHT } = await import('../shared/levels.js');
+  at(a, room.round, 25.7, LEVELS[TABLE].scale.y, { on: PAN_RIGHT }); ticks(room, 2 * TICK_RATE);
+  assert.equal(room.lift, 1, 'alone: the goat and the tomte on the left pan lift him');
+  at(a, room.round, 3, 2); ticks(room, 2 * TICK_RATE);
+  assert.equal(room.lift, 0, 'off it: down again');
   const cat = LEVELS[TABLE].catapult;
   at(a, room.round, (cat.bowl[0] + cat.bowl[1]) / 2, cat.bowl[2]);
   const n = a.c.sent.length; ticks(room, 2 * TICK_RATE);
-  assert.ok(a.c.sent.slice(n).some((m) => m[0] === S.EVENTS), 'the goat jumps on the handle');
+  assert.ok(!a.c.sent.slice(n).some((m) => m[0] === S.EVENTS), 'standing still throws nobody (alone, jumping does: on the device)');
 });
 
 test('the window sill: the walkway switches work only while held, candles light, the window opens', () => {
@@ -286,7 +291,7 @@ test('the level map: a level opens once someone here finished the one before; th
   a.c.msg(chooseMessage(4)); assert.equal(room.startAt, 0, 'level 3 not finished by anyone');
   b.c.msg(chooseMessage(3)); assert.equal(room.startAt, 3);
   room.bank = 9;
-  for (const p of [a, b]) { p.c.msg(pickMessage(p === a ? 0 : 1)); p.c.msg(readyMessage(true)); }
+  for (const p of [a, b]) { p.c.msg(pickMessage(p === a ? 0 : 1)); p.c.msg(readyMessage(true)); p.c.msg(startMessage()); }
   ticks(room, COUNT_SECONDS * TICK_RATE + 2);
   assert.equal(room.phase, PHASE.PLAY); assert.equal(room.level, 3); assert.equal(room.bank, 0, 'a fresh jar');
 });
@@ -298,4 +303,27 @@ test("a device without a man is gone at once when it closes; one with a man keep
   a.c.close(); b.c.close();
   assert.ok(!room.players.has(a.id), 'gone');
   assert.ok(room.players.has(b.id), 'kept for a moment');
+});
+
+test('the waiting lobby: nothing starts by itself; everyone with a man presses start', () => {
+  const room = new Room();
+  const a = join(room); a.c.msg(pickMessage(0)); a.c.msg(readyMessage(true)); ticks(room, 5);
+  assert.equal(room.phase, PHASE.LOBBY, 'ready, but waiting');
+  const b = join(room); b.c.msg(pickMessage(1)); b.c.msg(readyMessage(true)); ticks(room, 5);
+  assert.equal(room.phase, PHASE.LOBBY, 'both ready: still nobody started');
+  a.c.msg(startMessage()); ticks(room, 2);
+  assert.equal(room.phase, PHASE.LOBBY, 'one pressed start');
+  b.c.msg(startMessage()); ticks(room, 2);
+  assert.equal(room.phase, PHASE.COUNT, 'both pressed start');
+  b.c.msg(startMessage(false)); ticks(room, 1);
+  assert.equal(room.phase, PHASE.LOBBY, 'taken back: the count stops');
+  b.c.msg(startMessage()); ticks(room, 1);
+  const c = join(room); c.c.msg(pickMessage(2)); ticks(room, 1);
+  assert.equal(room.phase, PHASE.LOBBY, 'a third picks a man: he must press start too');
+  c.c.msg(readyMessage(true)); c.c.msg(startMessage()); ticks(room, COUNT_SECONDS * TICK_RATE + 2);
+  assert.equal(room.phase, PHASE.PLAY);
+  const solo = new Room(), d = join(solo); d.c.msg(pickMessage(1)); d.c.msg(readyMessage(true)); ticks(solo, 3);
+  assert.equal(solo.phase, PHASE.LOBBY);
+  d.c.msg(startMessage()); ticks(solo, 2);
+  assert.equal(solo.phase, PHASE.COUNT, 'alone: play alone');
 });

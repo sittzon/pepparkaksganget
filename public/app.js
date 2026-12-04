@@ -6,10 +6,11 @@ import { InputDevices } from '/fieldkit/input/devices.js';
 import { deviceClass, renderSize } from '/fieldkit/gfx/device.js';
 import { Renderer, project } from './render.js';
 import { Game, LOBBY_X } from './game.js';
+import { Iris } from './transition.js';
 import { RoomNet } from './net.js';
 import { GingerAudio } from './audio.js';
-import { HAT_ICONS, EYE_ICONS, FACE_ICONS, TAB_ICONS, DIE, TICK, LEFT, RIGHT, JUMP, AGAIN, BACK, JAR, BIG_STAR, LEVEL_ICONS, SMALL_STAR, HINT_ICONS, tieBadge } from './icons.js';
-import { PHASE, CHARS, HATS, EYES, FACES, COUNT_SECONDS, TICK_RATE, stateMessage, grabMessage, pickMessage, outfitMessage, readyMessage, againMessage, progressMessage, chooseMessage, canStart } from '/shared/protocol.js';
+import { HAT_ICONS, EYE_ICONS, FACE_ICONS, TAB_ICONS, DIE, TICK, LEFT, RIGHT, JUMP, AGAIN, BACK, JAR, BIG_STAR, LEVEL_ICONS, SMALL_STAR, HINT_ICONS, PLAY_ALONE, PLAY_ALL, PLAYING, NOTE_ON, NOTE_OFF, tieBadge } from './icons.js';
+import { PHASE, CHARS, HATS, EYES, FACES, COUNT_SECONDS, CLEAR_SECONDS, TICK_RATE, stateMessage, grabMessage, pickMessage, outfitMessage, readyMessage, againMessage, progressMessage, chooseMessage, startMessage, canStart } from '/shared/protocol.js';
 import { LEVELS } from '/shared/levels.js';
 
 const $ = (id) => document.getElementById(id);
@@ -61,7 +62,11 @@ function readInput(dt) {
   return { dir, jump, jumpPressed };
 }
 let audioOn = false;
-function unlockAudio() { if (audioOn) return; audioOn = true; try { audio.init(); } catch { audioOn = false; } }
+function unlockAudio() { if (audioOn) return; audioOn = true; try { audio.init(); audio.music(musicOn); } catch { audioOn = false; } }
+// the music box: on unless turned off here (remembered on the device)
+const MUSIC_KEY = 'pepparkaksganget.music';
+let musicOn = true;
+try { musicOn = localStorage.getItem(MUSIC_KEY) !== 'off'; } catch { /* no storage */ }
 addEventListener('pointerdown', unlockAudio, { capture: true });
 addEventListener('keydown', unlockAudio, { capture: true });
 
@@ -133,6 +138,11 @@ $('unready').innerHTML = BACK; $('unready').onclick = () => { audio.tap(); net.s
 $('again').innerHTML = AGAIN; $('again').onclick = () => { audio.tap(); net.send(againMessage()); };
 $('jar').innerHTML = `${JAR}<span id="bank">0</span>`;
 $('cleared').innerHTML = BIG_STAR + BIG_STAR + BIG_STAR;
+// the mute button for the music (the sounds stay)
+const muteBtn = $('mute');
+function showMute() { muteBtn.innerHTML = musicOn ? NOTE_ON : NOTE_OFF; muteBtn.setAttribute('aria-pressed', String(!musicOn)); muteBtn.setAttribute('aria-label', musicOn ? 'Stäng av musiken' : 'Sätt på musiken'); }
+muteBtn.onclick = () => { musicOn = !musicOn; try { localStorage.setItem(MUSIC_KEY, musicOn ? 'on' : 'off'); } catch { /* none */ } unlockAudio(); audio.music(musicOn); showMute(); };
+showMute();
 
 const SLOTS = ['hat', 'eyes', 'face'], LISTS = [HATS, EYES, FACES], ICONS = [HAT_ICONS, EYE_ICONS, FACE_ICONS], TAB_NAMES = ['Huvud', 'Ögon', 'Ansikte'];
 const tabsEl = document.querySelector('.tabs'), itemsEl = document.querySelector('.items');
@@ -161,8 +171,67 @@ addEventListener('keydown', (e) => {
     else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { tab = (tab + (e.code === 'ArrowUp' ? 2 : 1)) % 3; renderWardrobe(); }
     else if (e.code === 'Enter') net.send(readyMessage(true));
     else if (e.code === 'Escape' || e.code === 'Backspace') net.send(pickMessage(-1));
-  } else if (e.code === 'Escape' || e.code === 'Backspace') net.send(readyMessage(false));
+  } else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); goBtn.click(); }
+  else if (e.code === 'Escape' || e.code === 'Backspace') net.send(readyMessage(false));
 });
+
+// ---------- between levels: the circle and the card (transition.js) ----------
+const iris = new Iris($('iris'));
+iris.onOpen = () => game.intro();
+// where this player's man is on the screen (the circle closes and opens on him)
+function myScreenPos() {
+  const b = game.body;
+  if (!b || !renderer.vp) return null;
+  return project(renderer.vp, [b.x, b.y + 0.8, 0], canvas.clientWidth, canvas.clientHeight);
+}
+function cardFor(level, s) {
+  if (level < 0) return { key: 'finale', html: `<div class="pic">${LEVEL_ICONS[LEVELS.length - 1]}</div><h2>God jul!</h2>` };
+  const dots = LEVELS.map((_, i) => `<i class="${i === level ? 'here' : s.done & (1 << i) || i < level ? 'done' : ''}"></i>`).join('');
+  return { key: `l${level}`, html: `<div class="pic">${LEVEL_ICONS[level] || ''}</div><h2>${LEVELS[level].name}</h2><div class="dots">${dots}</div>` };
+}
+function curtain(was, s) {
+  const mine = s.players.get(me);
+  if (!mine || mine.char < 0 || !mine.ready) return;   // (watching, or still choosing: no curtain)
+  const secs = s.phaseTicks / TICK_RATE, at = myScreenPos() || [canvas.clientWidth / 2, canvas.clientHeight / 2];
+  if (s.phase === PHASE.COUNT && secs >= COUNT_SECONDS - CURTAIN_LEAD) iris.close(canvas.clientWidth / 2, canvas.clientHeight * 0.6, cardFor(s.startAt, s));
+  if (s.phase === PHASE.CLEAR && secs >= CLEAR_SECONDS - CURTAIN_LEAD) iris.close(at[0], at[1], cardFor(s.level + 1 < LEVELS.length ? s.level + 1 : -1, s));
+  if (s.phase === PHASE.PLAY && (!was || was.round !== s.round)) iris.arrive(cardFor(s.level, s));
+  if (s.phase === PHASE.FINALE && was && was.phase !== PHASE.FINALE) iris.arrive(cardFor(-1, s));
+}
+const CURTAIN_LEAD = 0.85;   // the circle starts closing this long before the room moves on
+
+// ---------- a sprinkle picked up flies to the jar in the corner ----------
+const SPRINKLE = ['#E85D2A', '#2456A6', '#F2C230', '#2F9E6A', '#E25C9A', '#FFFFFF'];
+game.onPick = (x, y, i) => {
+  if (!renderer.vp) return;
+  const from = project(renderer.vp, [x, y, 0.2], canvas.clientWidth, canvas.clientHeight), jar = $('jar').getBoundingClientRect(), st = stage.getBoundingClientRect();
+  if (!from) return;
+  const el = document.createElement('i'), tx = jar.left - st.left + jar.height / 2, ty = jar.top - st.top + jar.height / 2;
+  el.style.background = SPRINKLE[i % SPRINKLE.length]; el.style.left = `${from[0]}px`; el.style.top = `${from[1]}px`;
+  $('flyers').appendChild(el);
+  const dx = tx - from[0], dy = ty - from[1];
+  el.animate([
+    { transform: 'translate(0,0) rotate(0) scale(1.4)' },
+    { transform: `translate(${dx * 0.35}px,${dy * 0.35 - 60}px) rotate(320deg) scale(1.6)`, offset: 0.4 },
+    { transform: `translate(${dx}px,${dy}px) rotate(720deg) scale(0.8)` },
+  ], { duration: 650, easing: 'ease-in' }).onfinish = () => { el.remove(); const j = $('jar'); j.classList.remove('pop'); void j.offsetWidth; j.classList.add('pop'); };
+};
+
+// ---------- the waiting lobby: everyone with a man presses start; alone it says "play alone" ----------
+const goBtn = $('go');
+goBtn.onclick = () => { const p = S?.players.get(me); if (!p || !p.ready) return; audio.tap(); net.send(startMessage(!p.go)); };
+function waitingRoom(s, p, cast) {
+  if (!p || p.char < 0) return;
+  const alone = cast.length === 1, waitingFor = cast.filter((q) => q.id !== me && !(q.ready && q.go));
+  const key = `${alone}:${p.go}:${waitingFor.length}`;
+  goBtn.classList.toggle('nudge', !p.go && cast.some((q) => q.id !== me && q.go));   // (friends are waiting for you)
+  if (key === waitingRoom.key) return;
+  waitingRoom.key = key;
+  goBtn.setAttribute('aria-pressed', String(!!p.go));
+  goBtn.innerHTML = p.go ? `${TICK}<span>${alone ? 'Spela själv' : 'Starta'}</span>` : `${alone ? PLAY_ALONE : PLAY_ALL}<span>${alone ? 'Spela själv' : 'Starta'}</span>`;
+  goBtn.setAttribute('aria-label', p.go ? 'Vänta, inte än' : alone ? 'Spela själv' : 'Starta');
+  $('waitmsg').textContent = alone ? (p.go ? '' : 'Väntar på kompisar … eller spela själv!') : p.go ? (waitingFor.length ? 'Väntar på kompisarna …' : '') : 'Tryck Starta när du är redo!';
+}
 
 // ---------- the level map ----------
 const map = $('map');
@@ -198,9 +267,16 @@ function onSnap(was, s) {
   body.classList.toggle('wait', lobby && mine >= 0 && !!p.ready);
   body.classList.toggle('count', s.phase === PHASE.COUNT);
   body.classList.toggle('cleared', s.phase === PHASE.CLEAR);
+  // the level's stars: one for getting there, more for the sprinkles the gang picked up on the way
+  if (s.phase === PHASE.CLEAR && (!was || was.phase !== PHASE.CLEAR)) {
+    const got = s.taken.filter(Boolean).length, n = Math.max(1, s.taken.length), stars = got / n >= 0.8 ? 3 : got / n >= 0.4 ? 2 : 1;
+    [...$('cleared').children].forEach((el, i) => { el.classList.toggle('dim', i >= stars); el.style.animation = 'none'; void el.getBoundingClientRect(); el.style.animation = ''; });
+    for (let i = 0; i < stars; i++) setTimeout(() => audio.lit(), 250 + i * 220);
+  }
   body.classList.toggle('finale', s.phase === PHASE.FINALE);
   document.documentElement.style.setProperty('--tie', mine >= 0 ? CHARS[mine].tie : '#9A5622');
   renderMap(s);
+  curtain(was, s);
   // the three cards
   for (const b of picks.querySelectorAll('.pick')) {
     const c = Number(b.dataset.c), by = [...s.players.values()].find((q) => q.char === c);
@@ -210,8 +286,12 @@ function onSnap(was, s) {
   }
   // waiting for the others
   const cast = [...s.players.values()].filter((q) => q.char >= 0).sort((a, b) => a.char - b.char);
-  const wkey = cast.map((q) => `${q.char}${q.ready ? 1 : 0}`).join();
-  if (wkey !== onSnap.wkey) { onSnap.wkey = wkey; $('waiting').innerHTML = cast.map((q) => `<div class="badge${q.ready ? ' ready' : ''}${q.id === me ? ' me' : ''}">${tieBadge(q.char)}<span class="ok">${TICK}</span></div>`).join(''); }
+    const wk = cast.map((q) => `${q.char}${q.ready ? 1 : 0}${q.go ? 1 : 0}`).join();
+  if (wk !== onSnap.wkey) {
+    onSnap.wkey = wk;
+    $('waiting').innerHTML = cast.map((q) => `<div class="badge${q.ready ? ' ready' : ' dressing'}${q.go ? ' go' : ''}${q.id === me ? ' me' : ''}" aria-label="${CHARS[q.char].name}">${tieBadge(q.char)}<span class="ok">${TICK}</span><span class="go">${PLAYING}</span><span class="dots"><i></i><i></i><i></i></span></div>`).join('');
+  }
+  waitingRoom(s, p, cast);
   // 3, 2, 1
   if (s.phase === PHASE.COUNT) {
     const n = Math.max(0, COUNT_SECONDS - Math.floor(s.phaseTicks / TICK_RATE));
@@ -233,8 +313,11 @@ function hideKeysSoon() { if (keysHiding) return; keysHiding = true; setTimeout(
 // name pills over the men, kept as elements and moved each frame
 const tagEls = new Map();
 function placeTags() {
-  const seen = new Set();
+  const seen = new Set(), placed = [];
   game.tagsOn((m, p) => {
+    // friends standing close: their tags step up out of each other's way instead of overlapping
+    for (let k = 0; k < 3; k++) { const hit = placed.find((q) => Math.abs(q[0] - p[0]) < 78 && Math.abs(q[1] - p[1]) < 22); if (!hit) break; p = [p[0], hit[1] - 24]; }
+    placed.push(p);
     seen.add(m.id);
     let el = tagEls.get(m.id);
     if (!el) { el = document.createElement('div'); el.className = 'tag'; $('tags').appendChild(el); tagEls.set(m.id, el); }
@@ -299,9 +382,11 @@ let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  const input = readInput(dt);
+  let input = readInput(dt);
   inp.endFrame();
+  if (iris.covered) input = { dir: 0, jump: false, jumpPressed: false };   // (behind the curtain, nobody runs off)
   game.frame(dt, input);
+  iris.update(dt, myScreenPos);
   if (!S) return;
   const v = game.view();
   // dressing up: the camera goes close to this player's man, beside the wardrobe
@@ -318,4 +403,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // (on this machine only: a handle for poking at the game from the console)
-if (location.hostname === 'localhost') window.__pk = { game, net, renderer };
+if (location.hostname === 'localhost') window.__pk = { game, net, renderer, iris, audio };

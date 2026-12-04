@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameServer } from '../server.js';
 import { RoomNet } from '../public/net.js';
-import { PHASE, POSE, pickMessage, readyMessage, stateMessage } from '../shared/protocol.js';
+import { PHASE, POSE, pickMessage, readyMessage, startMessage, stateMessage } from '../shared/protocol.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function device(port) {
@@ -22,6 +22,7 @@ test('two devices play together', { timeout: 15000 }, async () => {
     await until(() => a.last && b.last);
     a.net.send(pickMessage(0)); b.net.send(pickMessage(1));
     a.net.send(readyMessage(true)); b.net.send(readyMessage(true));
+    a.net.send(startMessage()); b.net.send(startMessage());
     await until(() => a.last.phase === PHASE.PLAY, 6000);
     const round = a.last.round;
     a.net.send(stateMessage({ round, x: 7.5, y: 2, vx: 3, vy: 0, grounded: true, facing: 1, pose: POSE.PLAY, on: 0, ox: 0, push: 0 }));

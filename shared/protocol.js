@@ -9,13 +9,13 @@
 // confirmed).
 import { Writer } from '../fieldkit/wire/codec.js';
 
-export const VERSION = 5;            // bump when a message changes: an old page is told to reload
+export const VERSION = 6;            // bump when a message changes: an old page is told to reload
 export const TICK_RATE = 20, TICK_MS = 1000 / TICK_RATE, SNAPSHOT_EVERY = 1;
 export const MAX_PLAYERS = 3;    // gingerbread men: the seats
 export const MAX_DEVICES = 8;    // devices in the room (one without a man just watches, and blocks nobody)
 
 // device -> server
-export const C = { HELLO: 1, STATE: 2, ACK: 3, PING: 4, PICK: 5, OUTFIT: 6, READY: 7, GRAB: 8, AGAIN: 9, PROGRESS: 10, CHOOSE: 11 };
+export const C = { HELLO: 1, STATE: 2, ACK: 3, PING: 4, PICK: 5, OUTFIT: 6, READY: 7, GRAB: 8, AGAIN: 9, PROGRESS: 10, CHOOSE: 11, START: 12 };
 // server -> device (snapshot and delta are framed by fieldkit's SnapshotSession)
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15 };
 // events
@@ -47,6 +47,8 @@ export const againMessage = () => new Writer(1).u8(C.AGAIN).bytes();
 // the level map: the levels this device has finished (a bit each), and where to start
 export const progressMessage = (done) => new Writer(2).u8(C.PROGRESS).u8(done & 255).bytes();
 export const chooseMessage = (level) => new Writer(2).u8(C.CHOOSE).u8(level).bytes();
+// "start": every player with a gingerbread man presses it (and can take it back); when all have, the count begins
+export const startMessage = (yes = true) => new Writer(2).u8(C.START).u8(yes ? 1 : 0).bytes();
 // a level can be started once someone in the room has finished the one before it (or it)
 export const canStart = (level, done) => level === 0 || !!(done & (1 << level)) || !!(done & (1 << (level - 1)));
 
@@ -73,7 +75,7 @@ export const PIG_BONUS = 5;   // sprinkles for finding the pig
 //   u8 the levels anyone here has finished,
 //   u8 sprinkles in this level, their taken bits, u8 flags, u8 bridge (0..255), pos cube x, u8 button owner,
 //   u8 switches, a byte each (pressed), u8 the scale's lift (0..255),
-//   u8 players, players: u8 id, u8 char, u8 hat, u8 eyes, u8 face, u8 bits (ready, online, at the goal), state
+//   u8 players, players: u8 id, u8 char, u8 hat, u8 eyes, u8 face, u8 bits (ready, online, at the goal, pressed start), state
 export function writeCommon(w, room) {
   w.u8(room.phase).u8(room.level).u8(room.round).u16(room.tick - room.phaseAt).u16(room.bank).u8(room.startAt).u8(room.doneMask());
   const n = room.taken.length; w.u8(n);
@@ -85,7 +87,7 @@ export function writeCommon(w, room) {
   w.u8(ps.length);
   for (const p of ps) {
     w.u8(p.id).u8(p.char < 0 ? NOBODY : p.char).u8(p.outfit.hat).u8(p.outfit.eyes).u8(p.outfit.face)
-      .u8((p.ready ? 1 : 0) | (p.conn ? 2 : 0) | (p.atGoal ? 4 : 0));
+      .u8((p.ready ? 1 : 0) | (p.conn ? 2 : 0) | (p.atGoal ? 4 : 0) | (p.go ? 8 : 0));
     writeState(w, p.state);
   }
 }
@@ -100,7 +102,7 @@ export function readSnapshot(r) {
   const players = new Map();
   for (let k = r.u8(); k > 0; k--) {
     const id = r.u8(), ch = r.u8(), hat = r.u8(), eyes = r.u8(), face = r.u8(), bits = r.u8();
-    players.set(id, { id, char: ch === NOBODY ? -1 : ch, outfit: { hat, eyes, face }, ready: !!(bits & 1), online: !!(bits & 2), atGoal: !!(bits & 4), ...readState(r) });
+    players.set(id, { id, char: ch === NOBODY ? -1 : ch, outfit: { hat, eyes, face }, ready: !!(bits & 1), online: !!(bits & 2), atGoal: !!(bits & 4), go: !!(bits & 8), ...readState(r) });
   }
   return { tick, me, phase, level, round, phaseTicks, bank, startAt, done, taken, flags, bridge, cubeX, owner, sw, lift, players };
 }

@@ -68,7 +68,7 @@ function kitchen(B, L) {
   slab(B, 'box', -0.6, 6.4, 2, 8.6, -2.4, 3, '#6E6A6A', 0.4);
   slab(B, 'box', 0.2, 5.6, 4.4, 7.8, -0.85, 0.2, '#F6A04A', 0.6, 0.55);
   slab(B, 'cyl', 0.6, 5.2, 8.1, 8.3, -0.85, 0.2, '#9C9A96', 0.7);
-  for (let i = 0; i < 4; i++) B.add('cyl', new X().t(0.8 + i * 1.4, 8.8, -1.4).rx(Math.PI / 2).s(0.5, 0.25, 0.5), '#3B3838', 0.4);
+  B.add('cyl', new X().t(0.3, 8.75, -2.6).s(0.7, 0.18, 0.7), '#3B3838', 0.4);   // a burner at the back (the tomte, the goat and the pig sit up front)
   const tray = L.solids.find((s) => s.kind === 'tray');
   slab(B, 'box', tray.x0, tray.x1, tray.y0, tray.y1, -0.3, 2.6, '#9C9A96', 0.8);
   // the cutting board on its legs
@@ -108,11 +108,7 @@ function pantry(B, L) {
   B.add('cyl', new X().t(29.6, 3.2, -2.3).s(2, 2.4, 2), '#C8323C', 0.6);
   B.add('cyl', new X().t(29.6, 4.5, -2.3).s(2.1, 0.2, 2.1), '#9C9A96', 0.8);
   // the marshmallow trampoline
-  for (const p of L.bounce) {
-    B.add('box', new X().t((p.x0 + p.x1) / 2, p.y - 0.28, 0).s(p.x1 - p.x0, 0.6, 1.4), '#FFB3C7', 0.4);
-    for (let i = 0; i < 4; i++) B.add('cap', new X().t(p.x0 + 0.4 + i * (p.x1 - p.x0 - 0.8) / 3, p.y - 0.75, 0).rz(0.5).s(0.1, 0.45, 0.1), '#3B2314', 0.1, 0, 0);
-    B.add('cap', new X().t((p.x0 + p.x1) / 2 - 0.3, p.y - 0.1, 0.72).rz(Math.PI / 2).s(0.14, 1.2, 0.05), '#FFFFFF', 0.6, 0.3, 0);
-  }
+  // (the marshmallow trampoline is drawn with the moving parts: it wobbles)
   cookieJar(B, L.goal);
 }
 
@@ -146,12 +142,7 @@ function tree(B, L) {
   slab(B, 'box', cab.x0 - 0.2, cab.x1 + 0.7, cab.y1 - 0.35, cab.y1, -1.2, 3.9, '#9A6040', 0.3);
   for (let y = cab.y0 + 1.4; y < cab.y1 - 1; y += 2.8) B.add('sph', new X().t(cab.x0 + 0.8, y, 0.62).s(0.25), '#D4A72C', 0.8);
   // the bouncy pink bauble
-  for (const p of L.bounce) {
-    const cx = (p.x0 + p.x1) / 2, r = (p.x1 - p.x0) / 2 + 0.1;
-    B.add('sph', new X().t(cx, p.y - r, 0).s(r * 2), '#E25C9A', 0.8);
-    B.add('cyl', new X().t(cx, p.y + 0.1, -0.1).s(0.5, 0.3, 0.5), '#D4A72C', 0.8);
-    B.add('sph', new X().t(cx - r * 0.35, p.y - r * 0.6, r * 0.75).s(0.35, 0.5, 0.2), '#FFFFFF', 0.4, 0.5, 0);
-  }
+  // (the bouncy pink bauble is drawn with the moving parts: it wobbles)
 }
 
 // what the pig hides behind: a pot with a poinsettia, a big pine cone
@@ -168,6 +159,36 @@ function cover(B, p) {
   }
 }
 
+// ---------- things that throw you up: they wobble, squash when landed on, and little arrows keep rising over them ----------
+function bouncePads(B, L, w) {
+  const t = w.t;
+  (L.bounce || []).forEach((p, i) => {
+    const cx = (p.x0 + p.x1) / 2, hit = w.padHit?.[i] ?? -9, since = t - hit;
+    // a springy wobble while waiting; a deep squash, then a rebound, when someone lands
+    const squash = since >= 0 && since < 0.6 ? Math.sin(since / 0.6 * Math.PI * 2) * Math.exp(-since * 4) * 0.45 : 0;
+    const sy = 1 - squash + Math.sin(t * 5 + i) * 0.04, sx = 1 + squash * 0.5 - Math.sin(t * 5 + i) * 0.02;
+    if (p.kind === 'marshmallow') {
+      const k = new X().t(cx, p.y - 0.58, 0).s(sx, sy, 1);
+      B.add('box', k.t(0, 0.3, 0).s(p.x1 - p.x0, 0.62, 1.4), '#FFB3C7', 0.4);
+      B.add('cap', k.t(-0.3, 0.5, 0.72).rz(Math.PI / 2).s(0.14, 1.2, 0.05), '#FFFFFF', 0.6, 0.3, 0);
+      if (L.theme === 'pantry') for (let j = 0; j < 4; j++) B.add('cap', new X().t(p.x0 + 0.4 + j * (p.x1 - p.x0 - 0.8) / 3, p.y - 0.75, 0).rz(0.5).s(0.1, 0.45, 0.1), '#3B2314', 0.1, 0, 0);
+    } else if (p.kind === 'bauble') {
+      const r = (p.x1 - p.x0) / 2 + 0.1, k = new X().t(cx, p.y - 2 * r, 0).s(sx, sy, sx);
+      B.add('sph', k.t(0, r, 0).s(r * 2), '#E25C9A', 0.8);
+      B.add('cyl', k.t(0, 2 * r + 0.1, -0.1).s(0.5, 0.3, 0.5), '#D4A72C', 0.8);
+      B.add('sph', k.t(-r * 0.35, r * 1.4, r * 0.75).s(0.35, 0.5, 0.2), '#FFFFFF', 0.4, 0.5, 0);
+      for (let j = 0; j < 3; j++) B.add('torus', k.t(0, r, 0).rx(Math.PI / 2).rz(j).s(r * 2.05, r * 2.05, r * 0.6 + j * 0.02), '#FFFFFF', 0.5, 0.2, 0);   // (a spring's coils, painted on)
+    }
+    // the rising arrows: "jump here, up you go"
+    for (let j = 0; j < 3; j++) {
+      const q = (t * 0.7 + j / 3) % 1, size = 0.55 * Math.sin(q * Math.PI);
+      if (size < 0.05) continue;
+      const k = new X().t(cx, p.y + 0.5 + q * 2.6, 0.6);
+      for (const sd of [-1, 1]) B.add('cap', k.t(sd * 0.22 * size / 0.55, 0, 0).rz(sd * 0.8).s(0.16 * size / 0.55, size, 0.12), '#FFFFFF', 0.4, 0.4, 0.9);
+    }
+  });
+}
+
 // ---------- the Christmas table ----------
 function table(B, L) {
   // wallpaper with stripes, a sideboard, and the floor far below the gap between the tables
@@ -181,7 +202,7 @@ function table(B, L) {
     for (const lx of [x0 + 1, x1 - 1]) if (lx > 0 && lx < W) slab(B, 'box', lx - 0.35, lx + 0.35, -3.8, -0.6, -1.4, 0.7, '#8A5236', 0.2);
   }
   // candles at the back, and a straw goat for decoration
-  for (const x of [2.5, 18, 26]) {
+  for (const x of [2.5, 11.6, 26]) {   // (on the tables: none over the gap)
     B.add('cyl', new X().t(x, 3.4, -3.2).s(0.4, 2.8, 0.4), '#FFFDF4', 0.3);
     B.add('sph', new X().t(x, 5.05, -3.2).s(0.22, 0.42, 0.22), '#FFC24A', 0.2, 1, 0);
   }
@@ -332,6 +353,14 @@ function windowMoving(B, L, w) {
   B.add('cube', pk.t(-(pn.x1 - pn.x0) / 2, (pn.y1 - pn.y0) / 2, 0).s(pn.x1 - pn.x0 + 0.04, pn.y1 - pn.y0 - 1, 1.2), '#BFD7EA', 0.9, 0.2, 0);
 }
 
+// falling snow: in front of everything outdoors (the house), behind the tree in the living room's dark window
+function snow(B, t, z) {
+  for (let i = 0; i < 70; i++) {
+    const sp = 0.6 + (i % 5) * 0.15, y = H + 2 - ((t * sp + i * 0.37) % (H + 4)), x = ((i * 7.31) % (W + 4)) - 2 + Math.sin(t * 0.9 + i) * 0.5;
+    B.add('sph', new X().t(x, y, z - (i % 4) * 0.8).s(0.09 + (i % 3) * 0.04), '#FFFFFF', 0, 0.8, 0);
+  }
+}
+
 // ---------- the gingerbread house, up close ----------
 const TIE = ['#E85D2A', '#2456A6', '#F2C230'];
 function bigHouse(B, L) {
@@ -372,10 +401,7 @@ function bigHouse(B, L) {
     B.add('cyl', new X().t(cx, st.y1 - 0.15, -0.3).s(st.x1 - st.x0 + 0.1, 0.3, 1.6), st.x0 < 6 ? '#E25C9A' : '#2F9E6A', 0.7);
     B.add('torus', new X().t(cx, st.y1 + 0.01, -0.3).s(1.1, 0.25, 1.1), '#FFFFFF', 0.5, 0, 0);
   }
-  for (const p of L.bounce) {
-    B.add('box', new X().t((p.x0 + p.x1) / 2, p.y - 0.3, 0).s(p.x1 - p.x0, 0.62, 1.4), '#FFB3C7', 0.4);
-    B.add('cap', new X().t((p.x0 + p.x1) / 2 - 0.3, p.y - 0.12, 0.72).rz(Math.PI / 2).s(0.12, 1.1, 0.05), '#FFFFFF', 0.6, 0.3, 0);
-  }
+  // (the marshmallow is drawn with the moving parts: it wobbles)
   // where each gumdrop goes: a ring in its tie's colour
   for (const g of L.house.gums) B.add('torus', new X().t(g.spot[0], g.spot[1] + 0.04, 0).s(0.9, 0.5, 0.9), TIE[g.tie], 0.4, 0.3, 0);
 }
@@ -392,7 +418,7 @@ function houseMoving(B, L, w) {
   // the door: shut, then open (and warm light inside)
   const open = w.doorOpen || 0;
   B.add('box', new X().t(16, 3.9, -1.2).s(2.4, 3.7, 0.12), open > 0.05 ? '#FFC76A' : '#3B2314', 0.4, open * 0.9, 0);
-  B.add('box', new X().t(14.85, 3.9, -1.15).ry(-open * 1.4).t(1.15, 0, 0).s(2.3, 3.6, 0.22), '#5A2410', 0.3);
+  B.add('box', new X().t(14.85, 3.9, -1.15).ry(open * 1.4).t(1.15, 0, 0).s(2.3, 3.6, 0.22), '#5A2410', 0.3);   // (swings in, not into whoever stands at the door)
   // the string of lights along the eaves, when the house is lit
   for (let i = 0; i < 22; i++) { const x = 9 + i * 0.67; B.add('sph', new X().t(x, 7.95 - Math.abs(Math.sin(i * 0.8)) * 0.12, -1.3).s(0.22), TIE[i % 3], 0.6, lit ? 0.6 + 0.4 * Math.sin(t * 4 + i) : 0, 0); }
   // the gumdrops: at home, on their carrier's head, or in their spot
@@ -480,13 +506,17 @@ export function buildDynamic(B, level, w) {
     const l = L.ladder, down = !!(w.flags & FLAG.LADDER), drop = w.ladderDrop ?? (down ? 1 : 0);
     const len = (l.y1 - l.y0) * drop + 0.4 * (1 - drop), y1 = l.y1 + 0.3, y0 = y1 - len;
     if (drop < 0.15) {   // rolled up on the shelf's edge, tied with a ribbon in the button's colour: plain to see
-      const k = new X().t(l.x, l.y1 + 0.55, 0.2);
+      const k = new X().t(l.x, l.y1 + 0.55, 0.55);
       for (let i = -1; i <= 1; i++) B.add('torus', k.t(i * 0.3, 0, 0).ry(Math.PI / 2).s(1.1, 1.1, 1.1), '#F0C46A', 0.3);
       B.add('cyl', k.rz(Math.PI / 2).s(0.95, 1.1, 0.95), '#F0C46A', 0.3, 0, 0);
       B.add('cyl', k.rz(Math.PI / 2).s(1.05, 0.18, 1.05), w.owner >= 0 ? CHARS[w.owner].tie : '#E25C9A', 0.5, 0.1, 0.6);
     } else {
-      for (const s of [-1, 1]) B.add('cap', new X().t(l.x + s * 0.5, (y0 + y1) / 2, 0.15).s(0.16, len, 0.16), '#F0C46A', 0.3);
-      for (let y = y1 - 0.5; y > y0 + 0.1; y -= 0.65) B.add('cap', new X().t(l.x, y, 0.15).rz(Math.PI / 2).s(0.12, 1.0, 0.12), '#F0C46A', 0.3);
+      // (hung in front of the shelf's edge, hooked over it: not through it)
+      for (const s of [-1, 1]) {
+        B.add('cap', new X().t(l.x + s * 0.5, (y0 + y1 - 0.3) / 2, 1.0).s(0.16, len - 0.3, 0.16), '#F0C46A', 0.3);
+        B.add('cap', new X().t(l.x + s * 0.5, l.y1 + 0.12, 0.55).rx(Math.PI / 2).s(0.14, 0.9, 0.14), '#F0C46A', 0.3);
+      }
+      for (let y = y1 - 0.8; y > y0 + 0.1; y -= 0.65) B.add('cap', new X().t(l.x, y, 1.0).rz(Math.PI / 2).s(0.12, 1.0, 0.12), '#F0C46A', 0.3);
     }
   }
   if (L.cube) {
@@ -494,9 +524,11 @@ export function buildDynamic(B, level, w) {
     B.add('box', k.s(c.s, c.s, c.s), '#FFFFFF', 0.3);
     for (let i = 0; i < 7; i++) B.add('sph', k.t(((i * 0.37) % 1 - 0.5) * c.s * 0.75, ((i * 0.61) % 1 - 0.5) * c.s * 0.75, c.s / 2).s(0.07, 0.07, 0.02), '#BFAE98', 0, 0, 0);
   }
+  bouncePads(B, L, w);
   if (L.theme === 'table') tableMoving(B, L, w);
   if (L.theme === 'window') windowMoving(B, L, w);
   if (L.theme === 'house') houseMoving(B, L, w);
+  if (L.theme === 'house' || L.theme === 'tree') snow(B, w.t, L.theme === 'house' ? 1 : -4.6);
   // each tie's bauble, the star, the light bridge
   if (L.baubles) {
     L.baubles.forEach((b, i) => {

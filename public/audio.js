@@ -4,6 +4,21 @@ import { AudioCore } from '/fieldkit/audio/core.js';
 
 const JUMP = [660, 330, 500];
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+// the music box's waltz (written for this game): bars of three beats, a melody note per beat or held, and the bar's
+// bass note. MIDI numbers; 0 is a rest.
+const TUNE = [
+  [[64, 67, 72], 48], [[71, 0, 67], 43], [[69, 65, 62], 41], [[67, 0, 0], 43],
+  [[65, 69, 74], 41], [[72, 0, 69], 45], [[71, 67, 64], 43], [[60, 0, 0], 48],
+  [[64, 67, 72], 48], [[74, 0, 72], 43], [[71, 69, 67], 40], [[69, 0, 0], 45],
+  [[65, 64, 62], 41], [[67, 0, 59], 43], [[60, 64, 67], 48], [[72, 0, 0], 48],
+];
+// flattened: [beat, midi, length in beats, bass?]
+const NOTES = [];
+TUNE.forEach(([mel, bass], b) => {
+  NOTES.push([b * 3, bass, 3, true]);
+  mel.forEach((m, k) => { if (!m) return; let len = 1; while (k + len < 3 && mel[k + len] === 0) len++; NOTES.push([b * 3 + k, m, len, false]); });
+});
+NOTES.sort((a, b) => a[0] - b[0]);
 
 export class GingerAudio extends AudioCore {
   constructor() { super({ maxVoices: { placed: 8, flat: 24 } }); this.pickRun = 0; this.pickAt = 0; }
@@ -80,6 +95,38 @@ export class GingerAudio extends AudioCore {
       this._noise(c.out, c.when + w, 0.14, { type: 'bandpass', freq: 700, q: 3, gain: 0.35 });
     }
     [784, 988, 1175, 1568].forEach((f, i) => this._tone(c.out, c.when + 0.5 + i * 0.08, 0.3, f, f, 0.2, 'triangle'));
+  }
+  // ---------- the music box: an original little waltz, looping softly under everything ----------
+  // Each note a plucked tine (a sine and its octave, ringing down), a soft bass on the first beat of each bar.
+  music(on) {
+    this.musicOn = on;
+    if (!on) { clearInterval(this.musicTimer); this.musicTimer = null; if (this.musicBus) this.musicBus.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2); return; }
+    if (!this.ctx || this.musicTimer) return;
+    if (!this.musicBus) { this.musicBus = this.ctx.createGain(); this.musicBus.connect(this.mix || this.master); }
+    this.musicBus.gain.setTargetAtTime(0.09, this.ctx.currentTime, 0.3);   // (soft: under the sounds, not over them)
+    const beat = 0.42, bar = beat * 3, song = TUNE.length * bar;
+    if (this.musicT0 == null || this.musicT0 < this.ctx.currentTime - song) this.musicT0 = this.ctx.currentTime + 0.1;
+    let next = 0;
+    const plan = () => {
+      const now = this.ctx.currentTime;
+      while (true) {
+        const loops = Math.floor(next / NOTES.length), i = next % NOTES.length, [t, m, len, bass] = NOTES[i];
+        const when = this.musicT0 + loops * song + t * beat;
+        if (when > now + 0.6) break;
+        if (when > now - 0.05) this.tine(when, m, len * beat, bass);
+        next++;
+      }
+    };
+    plan(); this.musicTimer = setInterval(plan, 200);
+  }
+  tine(when, midi, len, bass) {
+    const ctx = this.ctx, f = 440 * Math.pow(2, (midi - 69) / 12), g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(bass ? 0.5 : 0.35, when + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, when + Math.max(0.6, len * 1.6));
+    g.connect(this.musicBus);
+    for (const [mul, type, amp] of bass ? [[1, 'triangle', 1]] : [[1, 'sine', 1], [2, 'sine', 0.35], [4.2, 'sine', 0.08]]) {
+      const o = ctx.createOscillator(), a = ctx.createGain(); o.type = type; o.frequency.value = f * mul; a.gain.value = amp;
+      o.connect(a).connect(g); o.start(when); o.stop(when + Math.max(0.7, len * 1.7));
+    }
   }
   tap() { const c = this.flat(0.2); if (!c) return; this._tone(c.out, c.when, 0.06, 900, 1100, 0.2, 'sine'); }
   joined() { const c = this.flat(0.25); if (!c) return; this._tone(c.out, c.when, 0.18, 660, 660, 0.2, 'sine'); this._tone(c.out, c.when + 0.12, 0.25, 990, 990, 0.2, 'sine'); }

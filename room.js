@@ -13,7 +13,7 @@ import { randomBytes } from 'node:crypto';
 import { Reader, Writer } from './fieldkit/wire/codec.js';
 import { EventQueue, SnapshotSession, createNetStats } from './fieldkit/server/session.js';
 import { VERSION, MAX_DEVICES, C, S, E, PHASE, POSE, FLAG, NO_STATE, NOBODY, TICK_RATE, COUNT_SECONDS, CLEAR_SECONDS, PIG_BONUS, canStart, HATS, EYES, FACES, CHARS, readState, writeCommon } from './shared/protocol.js';
-import { W, LEVELS, pigHiddenAt, pigSpot, PIG_REACH, PAN_LEFT, candlesLit, HOUSE, houseDone } from './shared/levels.js';
+import { W, LEVELS, pigHiddenAt, pigSpot, PIG_REACH, PAN_LEFT, PAN_RIGHT, candlesLit, HOUSE, houseDone } from './shared/levels.js';
 import { BODY } from './shared/physics.js';
 
 const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
@@ -23,7 +23,6 @@ const CUBE_SPEED = 2.4;      // units a second while someone pushes
 const BRIDGE_SECONDS = 2;    // the light bridge grows this long
 const LIT = [FLAG.LIT0, FLAG.LIT1, FLAG.LIT2];
 const LIFT_SPEED = 1.2;     // the scale moves this much of its way a second
-const GOAT_WAIT = 1.2;      // alone in the ladle's bowl this long, and the goat jumps on the handle for you
 
 export class Room {
   constructor({ log = () => {} } = {}) {
@@ -55,23 +54,23 @@ export class Room {
     this.events.push().u8(E.START).u8(i);
   }
   toLobby() {
-    for (const p of this.players.values()) { p.ready = false; p.atGoal = false; p.state = { ...NO_STATE }; }
+    for (const p of this.players.values()) { p.ready = false; p.go = false; p.atGoal = false; p.state = { ...NO_STATE }; }
     this.setPhase(PHASE.LOBBY);
   }
 
   // ---------- players ----------
   cast() { return [...this.players.values()].filter((p) => p.char >= 0); }
   add(conn) {
-    const p = { id: this.nextId++, conn, grace: false, token: randomBytes(8).toString('hex'), char: -1, outfit: { hat: 0, eyes: 0, face: 0 }, ready: false, done: 0, atGoal: false, state: { ...NO_STATE }, events: new EventQueue(32) };
+    const p = { id: this.nextId++, conn, grace: false, token: randomBytes(8).toString('hex'), char: -1, outfit: { hat: 0, eyes: 0, face: 0 }, ready: false, go: false, done: 0, atGoal: false, state: { ...NO_STATE }, events: new EventQueue(32) };
     p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats });
     this.players.set(p.id, p);
     if (this.nextId > 250) this.nextId = 1;   // (ids are a byte on the wire, 0 is nobody)
     return p;
   }
   pick(p, ch) {
-    if (ch === NOBODY) { p.char = -1; p.ready = false; return; }
+    if (ch === NOBODY) { p.char = -1; p.ready = false; p.go = false; return; }
     if (ch >= CHARS.length || [...this.players.values()].some((q) => q !== p && q.char === ch)) return;
-    if (p.char !== ch) { p.char = ch; p.ready = false; p.state = { ...NO_STATE }; }
+    if (p.char !== ch) { p.char = ch; p.ready = false; p.go = false; p.state = { ...NO_STATE }; }
   }
 
   // ---------- the level's shared things ----------
@@ -137,21 +136,23 @@ export class Room {
       if (!this.sw[i] && L.switches.every((w, k) => !w.candle || k === i || this.sw[k])) { this.sw[i] = 1; this.events.push().u8(E.LIT).u8(i); }
     }
     if (hasCandles && !wasLit && candlesLit(L, this.sw)) { this.flags |= FLAG.STAR; this.events.push().u8(E.STAR); }   // the window opens
-    // the ladle: a friend landing on the handle throws whoever stands in the bowl up (alone, the goat does it)
+    // the ladle: a friend landing on the handle throws whoever stands in the bowl up
     if (L.catapult) {
       const c = L.catapult, on = (p, [x0, x1, y]) => p.state.grounded && p.state.x > x0 && p.state.x < x1 && Math.abs(p.state.y - y) < 0.12;
       const inBowl = active.filter((p) => on(p, c.bowl));
       let launch = false;
       for (const p of active) { const now = on(p, c.handle); if (now && !p.onHandle) launch = true; p.onHandle = now; }
       this.bowlT = inBowl.length ? this.bowlT + 1 / TICK_RATE : 0;
-      if (cast.length < 2 && this.bowlT >= GOAT_WAIT) launch = true;
+      // (alone, jumping in the bowl throws you: the goat hops on the handle as you jump. That's the device's own doing)
       if (launch && inBowl.length) { for (const p of inBowl) this.events.push().u8(E.LAUNCH).u8(p.char); this.bowlT = 0; }
     }
-    // the gravy-boat scale: the right pan rises for each friend (or helper) on the left pan
+    // the gravy-boat scale: while someone rides the right pan, it rises for each friend (or helper) on the left pan;
+    // nobody on it, it stays down where it can be stepped on
     if (L.scale) {
-      const onLeft = (p, n = 0) => n < 4 && (p.state.on === PAN_LEFT || (p.state.on && this.players.get(p.state.on) && onLeft(this.players.get(p.state.on), n + 1)));
+      const onPan = (p, pan, n = 0) => n < 4 && (p.state.on === pan || (p.state.on && this.players.get(p.state.on) && onPan(this.players.get(p.state.on), pan, n + 1)));
       const helpers = (cast.length < 3 ? 1 : 0) + (cast.length < 2 ? 1 : 0);   // the goat, and alone the tomte too
-      const want = Math.min(2, active.filter((p) => onLeft(p)).length + helpers) / 2;
+      const riding = active.some((p) => onPan(p, PAN_RIGHT));
+      const want = riding ? Math.min(2, active.filter((p) => onPan(p, PAN_LEFT)).length + helpers) / 2 : 0;
       const step = LIFT_SPEED / TICK_RATE;
       this.lift = this.lift < want ? Math.min(want, this.lift + step) : Math.max(want, this.lift - step);
     }
@@ -210,12 +211,14 @@ export class Room {
     this.tick++;
     if (!this.players.size) { if (this.phase !== PHASE.LOBBY) this.toLobby(); this.events.reset(); return; }
     // everyone with a gingerbread man must be ready; a device that hasn't picked one doesn't hold the others up
-    const cast = this.cast(), allReady = cast.length > 0 && cast.every((p) => p.ready);
+    // the waiting lobby: nothing starts by itself. Every player with a gingerbread man, dressed and in the lobby,
+    // presses start (alone: "play alone"); when all have, the count begins, and stops if anyone takes it back
+    const cast = this.cast(), allGo = cast.length > 0 && cast.every((p) => p.ready && p.go);
     if (this.phase === PHASE.LOBBY) {
       if (!canStart(this.startAt, this.doneMask())) this.startAt = 0;   // (whoever had finished the level before it left)
-      if (allReady) this.setPhase(PHASE.COUNT);
+      if (allGo) this.setPhase(PHASE.COUNT);
     } else if (this.phase === PHASE.COUNT) {
-      if (!allReady) this.setPhase(PHASE.LOBBY);
+      if (!allGo) this.setPhase(PHASE.LOBBY);
       else if (this.seconds() >= COUNT_SECONDS) this.startLevel(canStart(this.startAt, this.doneMask()) ? this.startAt : 0, true);
     } else if (this.phase === PHASE.PLAY) {
       if (!cast.length) this.toLobby(); else this.play();
@@ -240,7 +243,7 @@ export class Room {
     else if (type === C.OUTFIT) {
       const hat = r.u8(), eyes = r.u8(), face = r.u8();
       if (hat < HATS.length && eyes < EYES.length && face < FACES.length) p.outfit = { hat, eyes, face };
-    } else if (type === C.READY) p.ready = !!r.u8() && p.char >= 0;
+    } else if (type === C.READY) { p.ready = !!r.u8() && p.char >= 0; if (!p.ready) p.go = false; }
     else if (type === C.GRAB) {
       const round = r.u8(), i = r.u8();
       if (this.phase === PHASE.PLAY && round === this.round && i < this.taken.length && !this.taken[i] && p.char >= 0) {
@@ -249,6 +252,7 @@ export class Room {
       }
     } else if (type === C.AGAIN) { if (this.phase === PHASE.FINALE) this.toLobby(); }
     else if (type === C.PROGRESS) p.done = r.u8();
+    else if (type === C.START) { const yes = !!r.u8(); if (this.phase === PHASE.LOBBY || this.phase === PHASE.COUNT) p.go = yes && p.ready; }
     else if (type === C.CHOOSE) { const n = r.u8(); if (this.phase === PHASE.LOBBY && n < LEVELS.length && canStart(n, this.doneMask())) this.startAt = n; }
     else if (type === C.ACK) p.session.ack(r.u32());
     else if (type === C.PING) conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());

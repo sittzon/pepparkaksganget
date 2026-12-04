@@ -40,7 +40,7 @@ export class Game {
     if (s.phase === PHASE.CLEAR && (!was || was.phase !== PHASE.CLEAR)) this.clearAt = this.t;
   }
   startLevel(s) {
-    this.camSnap = true; this.pigFoundAt = null;
+    this.camSnap = true; this.pigFoundAt = null; this.padHit = []; this.introUntil = this.t + 3.2;
     this.round = s.round; this.body = null; this.bubble = null; this.grabbed.clear(); this.anim.clear();
     this.flagsUp = LEVELS[s.level].flags.map(() => false); this.parts.length = 0; this.cubeX = s.cubeX; this.ladderDrop = 0; this.lid = 0;
     this.drops = (s.sw || []).map(() => 0); this.lift = s.lift || 0; this.liftPrev = this.lift; this.ladleT = -1; this.goatHopT = -1;
@@ -110,7 +110,8 @@ export class Game {
   // The camera: the whole level while nobody plays here; once this player's man is in, it follows him, zoomed in a
   // little, ahead of where he runs, and never past the level's edges
   follow(dt) {
-    const s = this.S, b = this.body, on = !!b && (s.phase === PHASE.PLAY || s.phase === PHASE.CLEAR);
+    // (the whole level while the curtain opens and a moment after, and again while everyone cheers at the goal)
+    const s = this.S, b = this.body, on = !!b && s.phase === PHASE.PLAY && this.t >= (this.introUntil || 0);
     const c = this.cam || (this.cam = { x: W / 2, y: FULL.y, z: 0, lead: 0 });
     if (this.camSnap && on) { this.camSnap = false; c.x = b.x; c.y = b.y + 1.4; c.lead = 0; }
     c.z = approach(c.z, on ? 1 : 0, dt * 2.5);
@@ -151,6 +152,9 @@ export class Game {
         world.carriers.push({ id: v.id, x: v.x, w: BODY[v.char].w * 0.95, top: v.y + BODY[v.char].h, dx: pv ? v.x - pv.x : 0, dy: pv ? v.y - pv.y : 0 });
       }
       // fixed small steps, whatever the frame rate (the carriers' motion is spread over them)
+      // alone in the ladle's bowl, a jump is a throw: the goat hops on the handle as you jump
+      const cat = L.catapult, alone = [...s.players.values()].filter((p) => p.char >= 0).length < 2;
+      const inBowl = cat && alone && b.grounded && b.x > cat.bowl[0] && b.x < cat.bowl[1] && Math.abs(b.y - cat.bowl[2]) < 0.15;
       const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
       for (const c of world.carriers) { c.dx /= n; c.dy /= n; }
       for (let i = 0; i < n; i++) {
@@ -158,9 +162,14 @@ export class Game {
         stepBody(b, inp, h, world, ev);
       }
       for (const e of ev) {
-        if (e === 'jump') { this.audio.jump(b.char); try { navigator.vibrate?.(12); } catch { /* none */ } }
+        if (e === 'jump' && inBowl) { b.vy = cat.v; b.jumping = false; this.ladleT = 0; this.goatHopT = 0; this.audio.whee(); try { navigator.vibrate?.(30); } catch { /* none */ } }
+        else if (e === 'jump') { this.audio.jump(b.char); try { navigator.vibrate?.(12); } catch { /* none */ } this.puff(b.x, b.y, 5, '#E9D8BF'); this.animFor(this.me).squash = 0.6; }
         else if (e === 'land') { this.audio.land(); this.puff(b.x, b.y, 4, '#FFF4E2'); }
-        else if (e === 'boing') { this.audio.boing(); if (LEVELS[s.level].theme === 'window' && b.x > 19 && b.x < 22.5) this.audio.purr(); }
+        else if (e === 'boing') {
+          this.audio.boing(); if (LEVELS[s.level].theme === 'window' && b.x > 19 && b.x < 22.5) this.audio.purr();
+          const pads = LEVELS[s.level].bounce || [], i = pads.findIndex((p) => b.x > p.x0 - 0.5 && b.x < p.x1 + 0.5);   // (it squashes)
+          if (i >= 0) (this.padHit ||= [])[i] = this.t;
+        }
         else if (e === 'climb') this.audio.climb();
       }
       if (input.dir || input.jumpPressed) this.idleT = 0; else this.idleT += dt;
@@ -171,7 +180,7 @@ export class Game {
       if (!frozen) L.sprinkles.forEach(([sx, sy], i) => {
         if (s.taken[i] || this.grabbed.has(i)) return;
         if (Math.abs(sx - b.x) < b.w / 2 + 0.22 && sy > b.y - 0.2 && sy < b.y + b.h + 0.2) {
-          this.grabbed.add(i); this.send.grab(this.round, i); this.audio.pick(); this.puff(sx, sy, 6, null);
+          this.grabbed.add(i); this.send.grab(this.round, i); this.audio.pick(); this.puff(sx, sy, 6, null); this.onPick?.(sx, sy, i);
           if (b.char === 2) { const a = this.animFor(this.me); if (a) a.spinT = 0.6; }
         }
       });
@@ -213,10 +222,10 @@ export class Game {
     }
   }
 
-  puff(x, y, n, c) {
+  puff(x, y, n, c, k = 1) {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random();
-      this.parts.push({ x, y, vx: Math.cos(a) * 2.5, vy: Math.sin(a) * 2.5 + 1.5, t: 0, life: 0.5 + Math.random() * 0.3, c: c || ['#E85D2A', '#2456A6', '#F2C230', '#2F9E6A', '#E25C9A'][i % 5] });
+      this.parts.push({ x, y, vx: Math.cos(a) * 2.5 * k, vy: (Math.sin(a) * 2.5 + 1.5) * k, t: 0, life: 0.5 + Math.random() * 0.3, c: c || ['#E85D2A', '#2456A6', '#F2C230', '#2F9E6A', '#E25C9A'][i % 5] });
     }
   }
 
@@ -232,16 +241,17 @@ export class Game {
     else {
       const me = this.myPlayer(), myChar = me?.char ?? -1;
       const ownerNear = s.owner >= 0 && [...this.allMen()].some((m) => m.char === s.owner && L.button && Math.hypot(m.x - L.button.x, m.y - L.button.y) < 3);
-      buildDynamic(B, level, { t: this.t, taken: s.taken.map((x, i) => x || this.grabbed.has(i)), flags: s.flags, bridge: s.bridge, cubeX: this.cubeX, owner: s.owner, ownerNear, bank: s.bank, lidOpen: this.lid, flagsUp: this.flagsUp, ladderDrop: this.ladderDrop, levelT: this.levelT || 0, ladleT: this.ladleT ?? -1, sw: s.sw, drops: this.drops || [], lift: this.lift ?? s.lift, paneOpen: this.paneOpen || 0, doorOpen: s.phase === PHASE.FINALE ? 1 : this.doorOpen || 0, men: this.menByChar() });
+      buildDynamic(B, level, { t: this.t, taken: s.taken.map((x, i) => x || this.grabbed.has(i)), flags: s.flags, bridge: s.bridge, cubeX: this.cubeX, owner: s.owner, ownerNear, bank: s.bank, lidOpen: this.lid, flagsUp: this.flagsUp, ladderDrop: this.ladderDrop, levelT: this.levelT || 0, ladleT: this.ladleT ?? -1, sw: s.sw, drops: this.drops || [], lift: this.lift ?? s.lift, paneOpen: this.paneOpen || 0, padHit: this.padHit, doorOpen: s.phase === PHASE.FINALE ? 1 : this.doorOpen || 0, men: this.menByChar() });
       const clearT = s.phase === PHASE.CLEAR ? this.t - this.clearAt : s.phase === PHASE.FINALE ? this.t : -1;
       if (s.phase === PHASE.FINALE) {   // home: everyone in front of the gingerbread house, cheering
         const cast = [...s.players.values()].filter((p) => p.char >= 0);
         cast.forEach((p, i) => this.drawOne(B, { id: p.id, char: p.char, outfit: p.outfit, x: L.goal.x - 1.3 + i * 1.3, y: L.goal.y, vx: 0, vy: 0, grounded: true, facing: 1, pose: POSE.PLAY, atGoal: true }, dt, this.t));
         // the tomte and the goat came after all, and the pig has the best place
-        drawTomte(B, new X().t(L.goal.x - 3, L.goal.y, 0.2), { t: this.t, wave: 1 });
-        drawGoat(B, new X().t(L.goal.x + 3.1, L.goal.y, 0.1), { t: this.t, facing: -1, nod: 1 });
-        drawPig(B, new X().t(L.goal.x + 1.9, L.goal.y, 0.6), { t: this.t, hop: (this.t * 1.2) % 1, happy: true, facing: -1 });
+        drawTomte(B, new X().t(L.goal.x - 4.3, L.goal.y, 0.2), { t: this.t, wave: 1 });   // (beside the candy-cane lamp post, not in it)
+        drawGoat(B, new X().t(L.goal.x + 3.7, L.goal.y, 0.1), { t: this.t, facing: -1, nod: 1 });
+        drawPig(B, new X().t(L.goal.x + 2.5, L.goal.y, 0.6), { t: this.t, hop: (this.t * 1.2) % 1, happy: true, facing: -1 });
         this.confetti(B, this.t);
+        this.fireworks(B, this.t);
       } else {
         const men = [...this.allMen()], hands = clearT < 0 ? holdHands(men) : new Map();
         if (L.house && !s.sw[HOUSE.CANE_DONE] && s.sw[HOUSE.CANE_HOLD]) {   // holding the candy cane: both hands on its end
@@ -264,6 +274,24 @@ export class Game {
     for (const p of this.parts) B.add('sph', new X().t(p.x, p.y, 0.4).s(0.12 * (1 - p.t / p.life) + 0.03), p.c, 0.3, 0.3, 0);
     this.r.upload('frame', B);
     void H;
+  }
+
+  // the curtain opens (transition.js): show the whole level a moment, then glide in to this player's man
+  intro() { this.introUntil = this.t + 1.6; this.cam && (this.cam.z = 0); }
+
+  // the finale's fireworks: bursts of coloured sparks over the house, one after another
+  fireworks(B, t) {
+    const COL = ['#F2C230', '#E25C9A', '#7FD0FF', '#E85D2A', '#2F9E6A', '#FFFFFF'];
+    for (let k = 0; k < 4; k++) {
+      const period = 2.2, ph = (t + k * 0.55) % period, n = Math.floor((t + k * 0.55) / period);
+      const cx = 16 + (k % 2 ? 1 : -1) * (10 + Math.sin(n * 2.3 + k * 1.7) * 2.5), cy = 9.6 + Math.cos(n * 1.9 + k) * 1.2, c = COL[(n + k) % COL.length];   // (in the sky either side of the house)
+      if (ph < 0.35) { B.add('sph', new X().t(cx, cy - (0.35 - ph) * 14, -5).s(0.18), '#FFF4C2', 0, 1, 0); continue; }   // (rising)
+      const q = ph - 0.35, fade = Math.max(0, 1 - q / 1.6);
+      for (let i = 0; i < 18; i++) {
+        const a = i / 18 * Math.PI * 2, r = q * 2.6 * (0.85 + (i % 3) * 0.1);
+        B.add('sph', new X().t(cx + Math.cos(a) * r, cy + Math.sin(a) * r - q * q * 1.6, -5).s(0.22 * fade + 0.02), c, 0, 1, 0);
+      }
+    }
   }
 
   // where each tie's man is now (for gumdrops carried on heads)
@@ -290,6 +318,10 @@ export class Game {
     if ((a.blinkT -= dt) <= 0) { a.blink = 1; a.blinkT = (m.char === 1 ? 3 : 2) + Math.random() * 3; }
     a.blink = Math.max(0, a.blink - dt * (m.char === 1 ? 4 : 9));
     a.spinT = Math.max(0, a.spinT - dt);
+    // dust: little clouds behind running feet, a puff when a friend jumps off (this player's own puff is in play())
+    if ((a.dustT = (a.dustT || 0) - dt) <= 0 && m.grounded && Math.abs(m.vx) > 4.5 && m.pose === POSE.PLAY) { a.dustT = 0.16; this.puff(m.x - Math.sign(m.vx) * 0.35, m.y + 0.05, 2, '#E9D8BF', 0.5); }
+    if (!m.mine && m.vy > 8 && (a.prevVy ?? 0) <= 2 && m.pose === POSE.PLAY) this.puff(m.x, m.y, 5, '#E9D8BF');
+    a.prevVy = m.vy;
     // the face: cheering at the goal, surprised when a friend pops into a bubble, straining at the cube, bored
     // (Ingefära falls asleep) when nothing happens for a while
     const idle = m.mine ? this.idleT : (Math.abs(m.vx) < 0.1 ? (a.idle += dt) : (a.idle = 0));
@@ -340,7 +372,7 @@ export class Game {
       const hp = L.helpers, cast = [...s.players.values()].filter((p) => p.char >= 0).length;
       if (cast < 2) {
         const sw = L.switches[hp.hold], top = L.switches.filter((w) => w.candle)[hp.light];
-        drawGoat(B, new X().t(sw.x, sw.y, 0.1), { t, facing: 1, nod: 0.4 });
+        drawGoat(B, new X().t(sw.x, sw.y, -0.65), { t, facing: 1, nod: 0.4 });   // (behind: the player can pass in front)
         drawTomte(B, new X().t(top.x + 0.25, top.y - 0.8, -0.3), { t, wave: s.sw[L.switches.indexOf(top)] ? 0 : 1 });
       } else {
         drawGoat(B, new X().t(hp.goat[0], hp.goat[1], hp.goat[2]), { t, facing: 1, nod: 0.5 });
@@ -353,9 +385,9 @@ export class Game {
       if (cast < 2 && L.catapult && nearLadle) {   // alone at the ladle: the goat waits by the handle, and hops on
         const k = this.goatHopT >= 0 && this.goatHopT < 0.8 ? Math.sin(this.goatHopT / 0.8 * Math.PI) : 0;
         drawGoat(B, new X().t(hp.catapult[0], hp.catapult[1] + k * (L.catapult.handle[2] - 2 + 0.6), hp.catapult[2]), { t, facing: -1, nod: 0.3 });
-      } else if (cast < 3 && tops) drawGoat(B, new X().t(lx + 0.4, tops.left, 0.1), { t, facing: 1, nod: 0.3 });
+      } else if (cast < 3 && tops) drawGoat(B, new X().t(lx + 0.5, tops.left, -0.55), { t, facing: 1, nod: 0.3 });   // (at the back of the pan, beside whoever stands on it)
       else drawGoat(B, new X().t(hp.goat[0], hp.goat[1], hp.goat[2]), { t, facing: -1, nod: 0.5 });
-      if (cast < 2 && tops) drawTomte(B, new X().t(lx + 1.5, tops.left, 0.2), { t, wave: 0.5 });
+      if (cast < 2 && tops) drawTomte(B, new X().t(lx + 1.6, tops.left, -0.5), { t, wave: 0.5 });
       else drawTomte(B, new X().t(hp.tomte[0], hp.tomte[1], hp.tomte[2]), { t, wave: 1, look: -1 });
     }
     if (L.home) {
@@ -418,16 +450,19 @@ export class Game {
       a.blink = Math.max(0, a.blink - 0.12);
       const preview = !p && this.localChar === c;
       const pose = { t: this.t + c, run: 0, speed: 0, face: p?.ready ? 'cheer' : 'glad', blink: a.blink, look: [0, 0], lag: [Math.sin(this.t * 2 + c) * 0.1, 0], turn: 0 };
+      // dressing: a wave; in the lobby: waiting happily, bobbing; pressed start: arms up, hopping
       if (mine && !p.ready) pose.wave = 1;
-      if (p?.ready) pose.clap = 1;
+      let hop = 0;
+      if (p?.ready && !p.go) { pose.wave = 0.6; pose.t += c; hop = Math.abs(Math.sin(this.t * 3 + c)) * 0.06; }
+      if (p?.go) { pose.cheer = 1; pose.face = 'cheer'; hop = Math.abs(Math.sin(this.t * 6 + c)) * 0.25; }
       if (s.phase === PHASE.COUNT) pose.face = 'cheer';
-      if (!pose.wave && !pose.clap) {   // the free ones hold hands with a free neighbour
+      if (!pose.wave && !pose.clap && !pose.cheer) {   // the free ones hold hands with a free neighbour
         const free = (k) => { const q = takenBy.get(k); return k >= 0 && k < 3 && !(q && (q.ready || q.id === this.me)); };
         const hands = {};
         for (const sd of [-1, 1]) if (free(c + sd)) hands[sd] = handPoint(c, c + sd, LOBBY_X[c], LOBBY_X[c + sd], 0, 0);
         if (hands[-1] || hands[1]) pose.hands = hands;
       }
-      drawMan(B, new X().t(LOBBY_X[c], 2.35, 0.4), c, preview ? this.localOutfit : outfit, pose);
+      drawMan(B, new X().t(LOBBY_X[c], 2.35 + hop, 0.4), c, preview ? this.localOutfit : outfit, pose);
     }
   }
 
